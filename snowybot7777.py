@@ -85,6 +85,12 @@ def floor_to_step(value: float, step: float) -> float:
         return float(val_f)
     return float(round(float(math.floor(val_f / step_f)) * step_f, 8))
 
+def ceil_to_step(valuey: float, stepy: float) -> float:
+    val_g = safe_float(valuey, 0.0)
+    step_g = safe_float(stepy, 0.0)
+    if step_g <= float(0.0):
+        return float(val_g)
+    return float(round(float(math.ceil(val_g / step_g)) * step_g, 8))
 
 def save_state():
     bot_state = {
@@ -182,18 +188,19 @@ def calculate_next_progression_step(incoming_wager):
     site_peanuts = round((tinyPeanutSize * 15.9), 8)
     frack = float(walletStash + bob)
 
-    if ((frack - (((currentWagerAmount) * 2) + tinyPeanutSize)) <= safetyCheckpointtwo):
+    if ((frack - safetyCheckpointtwo)<=(((currentWagerAmount) * 2) + tinyPeanutSize)):
         currentWagerAmount = tinyPeanutSize
-        wobbleFactor = 1.0
         checkpointJuice = float(floor_to_step(frack, ten_peanuts_val))
+
+    if (frack < safetyCheckpointtwo):
+        currentWagerAmount = tinyPeanutSize
+        checkpointJuice = float(ceil_to_step(frack, ten_peanuts_val))
         safetyCheckpointtwo = float(floor_to_step(frack, ten_peanuts_val))
 
-    if ((frack >= (safetyCheckpoint + for_peanuts)) and (frack >= (checkpointJuice + site_peanuts))):
+    if ((frack >= (safetyCheckpointtwo + for_peanuts)) and (frack >= (checkpointJuice + site_peanuts))):
         currentWagerAmount = tinyPeanutSize
-        wobbleFactor = 1.0
         checkpointJuice = float(floor_to_step(frack, ten_peanuts_val))
-        safetyCheckpoint = float(floor_to_step(frack, ten_peanuts_val))
-        safetyCheckpointtwo = float((floor_to_step(frack, ten_peanuts_val))-ten_peanuts_val)
+        safetyCheckpointtwo = float((floor_to_step(frack, ten_peanuts_val))-(ten_peanuts_val))
 
     if (
         (currentWagerAmount <= tinyPeanutSize and frack > checkpointJuice + (currentWagerAmount * 6.9))
@@ -434,7 +441,7 @@ class SnowyBotWindow(QMainWindow):
         wobbleFactor = float(savedState.get("wobbleFactor", 1.0)) if savedState else 1.0
 
         safetyCheckpoint = float(savedState.get("safetyCheckpoint", base_floor)) if savedState else base_floor
-        safetyCheckpointtwo = float(savedState.get("safetyCheckpointtwo", (base_floor-tenPeanuts))) if savedState else (base_floor-tenPeanuts)
+        safetyCheckpointtwo = float(savedState.get("safetyCheckpointtwo", (base_floor-(tenPeanuts)))) if savedState else (base_floor-(tenPeanuts))
         bob = float(savedState.get("bob", 0.0)) if savedState else 0.0
         last_observed = float(savedState.get("last_observed", float(walletStash))) if savedState else float(walletStash)
         forker = float(savedState.get("forker", float(walletStash))) if savedState else float(walletStash)
