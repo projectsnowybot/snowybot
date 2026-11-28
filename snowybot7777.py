@@ -178,21 +178,22 @@ def calculate_next_progression_step(incoming_wager):
     last_observed = float(last_observed)
 
     ten_peanuts_val = round((tinyPeanutSize * 10.0), 8)
-    for_peanuts = round((tinyPeanutSize * 50.0), 8)
-    site_peanuts = round((tinyPeanutSize * 50.0), 8)
+    for_peanuts = round((tinyPeanutSize * 70.0), 8)
+    site_peanuts = round((tinyPeanutSize * 15.9), 8)
     frack = float(walletStash + bob)
 
-    if (frack - ((currentWagerAmount * 2) + tinyPeanutSize)) <= 0:
+    if ((frack - (((currentWagerAmount) * 2) + tinyPeanutSize)) <= safetyCheckpointtwo)):
         currentWagerAmount = tinyPeanutSize
         wobbleFactor = 1.0
         checkpointJuice = float(floor_to_step(frack, ten_peanuts_val))
-        safetyCheckpoint = float(floor_to_step(frack, ten_peanuts_val))
+        safetyCheckpointtwo = float(floor_to_step(frack, ten_peanuts_val))
 
-    if (frack > (safetyCheckpoint + for_peanuts)) and (frack >= (checkpointJuice + site_peanuts)):
+    if ((frack >= (safetyCheckpoint + for_peanuts)) and (frack >= (checkpointJuice + site_peanuts))):
         currentWagerAmount = tinyPeanutSize
         wobbleFactor = 1.0
         checkpointJuice = float(floor_to_step(frack, ten_peanuts_val))
         safetyCheckpoint = float(floor_to_step(frack, ten_peanuts_val))
+        safetyCheckpointtwo = float((floor_to_step(frack, ten_peanuts_val))-ten_peanuts_val)
 
     if (
         (currentWagerAmount <= tinyPeanutSize and frack > checkpointJuice + (currentWagerAmount * 6.9))
@@ -403,7 +404,7 @@ class SnowyBotWindow(QMainWindow):
         startingPocketChange = float(current_bal)
         walletStash = float(current_bal)
 
-        calculated_tiny = float(round((startingPocketChange / 24), 8))
+        calculated_tiny = float(round((startingPocketChange / 14400), 8))
 
         tinyPeanutSize = (
             float(savedState.get("tinyPeanutSize", float(calculated_tiny)))
@@ -433,7 +434,7 @@ class SnowyBotWindow(QMainWindow):
         wobbleFactor = float(savedState.get("wobbleFactor", 1.0)) if savedState else 1.0
 
         safetyCheckpoint = float(savedState.get("safetyCheckpoint", base_floor)) if savedState else base_floor
-        safetyCheckpointtwo = float(savedState.get("safetyCheckpointtwo", base_floor)) if savedState else base_floor
+        safetyCheckpointtwo = float(savedState.get("safetyCheckpointtwo", (base_floor-tenPeanuts))) if savedState else (base_floor-tenPeanuts)
         bob = float(savedState.get("bob", 0.0)) if savedState else 0.0
         last_observed = float(savedState.get("last_observed", float(walletStash))) if savedState else float(walletStash)
         forker = float(savedState.get("forker", float(walletStash))) if savedState else float(walletStash)
@@ -491,7 +492,7 @@ class SnowyBotWindow(QMainWindow):
             self.trigger_watchdog_refresh()
             return
 
-        if walletStash >= (startingPocketChange * 144.0):
+        if walletStash >= (startingPocketChange * 144000.0):
             total_profit = walletStash - trueOriginalBalance
             print(
                 f"\n[System] TARGET REACHED ({walletStash:.8f}). Total Cumulative Profit: {total_profit:+.8f}. "
