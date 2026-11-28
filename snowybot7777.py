@@ -492,7 +492,7 @@ class SnowyBotWindow(QMainWindow):
             self.trigger_watchdog_refresh()
             return
 
-        if walletStash >= (startingPocketChange * 144000.0):
+        if walletStash >= (startingPocketChange * 24.0):
             total_profit = walletStash - trueOriginalBalance
             print(
                 f"\n[System] TARGET REACHED ({walletStash:.8f}). Total Cumulative Profit: {total_profit:+.8f}. "
