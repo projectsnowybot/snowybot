@@ -182,7 +182,7 @@ def calculate_next_progression_step(incoming_wager):
     site_peanuts = round((tinyPeanutSize * 15.9), 8)
     frack = float(walletStash + bob)
 
-    if ((frack - (((currentWagerAmount) * 2) + tinyPeanutSize)) <= safetyCheckpointtwo)):
+    if ((frack - (((currentWagerAmount) * 2) + tinyPeanutSize)) <= safetyCheckpointtwo):
         currentWagerAmount = tinyPeanutSize
         wobbleFactor = 1.0
         checkpointJuice = float(floor_to_step(frack, ten_peanuts_val))
