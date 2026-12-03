@@ -5,7 +5,6 @@ import os
 import sys
 import time
 import pwinput
-from decimal import Decimal, ROUND_FLOOR
 
 # Enforce software rendering, disable GPU/hardware acceleration, and mute audio
 os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (
@@ -23,8 +22,6 @@ from PyQt5.QtWebEngineWidgets import QWebEngineView, QWebEngineProfile, QWebEngi
 
 STATE_FILE = "bot_state.json"
 MASTER_STATE_FILE = "bot_master_state.json"
-LOG_OUT = ".bot_output.log"
-LOG_ERR = ".bot_error.log"
 
 trueOriginalBalance = 0.0
 startingPocketChange = 0.0
@@ -43,11 +40,10 @@ bob = 0.0
 beat = 0
 last_observed = 0.0
 forker = 0.0
+frealie = 0.0
 
 last_balance_change_time = time.time()
 last_observed_balance = 0.0
-last_bet_timestamp = time.time()
-last_activity_timestamp = time.time()
 has_placed_first_bet = False
 watchdog_threshold = 15.0
 
@@ -58,14 +54,6 @@ logged_in = False
 
 _active_window = None
 
-def floor_sigfig(val) -> float:
-    d = Decimal(str(val)) / Decimal('144000')
-    if d <= 0:
-        return 0.0
-    exp = Decimal(f'1e{d.adjusted()}')
-    exact_sig = (d / exp).to_integral_value(rounding=ROUND_FLOOR) * exp
-    return float(exact_sig.quantize(Decimal('0.00000001'), rounding=ROUND_FLOOR))
-
 
 def load_state():
     if os.path.exists(STATE_FILE):
@@ -75,6 +63,7 @@ def load_state():
         except Exception as e:
             print(f"[Error] Failed to load state file: {e}", flush=True)
     return None
+
 
 def safe_float(value, default=0.0) -> float:
     default_f = float(default)
@@ -88,12 +77,20 @@ def safe_float(value, default=0.0) -> float:
     except (ValueError, TypeError):
         return default_f
 
+
 def floor_to_step(value: float, step: float) -> float:
     val_f = safe_float(value, 0.0)
     step_f = safe_float(step, 0.0)
     if step_f <= float(0.0):
         return float(val_f)
     return float(round(float(math.floor(val_f / step_f)) * step_f, 8))
+
+def ceil_to_step(valuey: float, stepy: float) -> float:
+    val_g = safe_float(valuey, 0.0)
+    step_g = safe_float(stepy, 0.0)
+    if step_g <= float(0.0):
+        return float(val_g)
+    return float(round(float(math.ceil(val_g / step_g)) * step_g, 8))
 
 def save_state():
     bot_state = {
@@ -181,48 +178,14 @@ def calculate_next_progression_step(incoming_wager):
     forker = float(forker)
     safetyCheckpoint = float(safetyCheckpoint)
     safetyCheckpointtwo = float(safetyCheckpointtwo)
+    backupPeanut = float(tinyPeanutSize)
     wobbleFactor = float(wobbleFactor)
-    tinyPeanutSize = float(tinyPeanutSize)
     bob = float(bob)
     last_observed = float(last_observed)
 
-    # Only run the external balance security check if we are past the initial setup beat
-    if beat > 0:
-        soulp = walletStash - last_observed
-        souly = last_observed - walletStash
-        matches_wager = (
-            math.isclose(soulp - currentWagerAmount, 0.0, abs_tol=1e-8)
-            or math.isclose(soulp + currentWagerAmount, 0.0, abs_tol=1e-8)
-        )
-        if soulp > 0:
-            if matches_wager:
-                last_observed = float(walletStash)
-            else:
-                print(
-                    f"[Security] External balance change detected! Delta: {soulp:+.8f} "
-                    f"| Expected Wager: {currentWagerAmount:.8f}. balance obviously changed so using original balance.",
-                    flush=True,
-                )
-                bob = bob + souly
-                last_observed = float(walletStash)
-        elif souly > 0:
-            if matches_wager:
-                last_observed = float(walletStash)
-            else:
-                print(
-                    f"[Security] External balance change detected! Delta: {soulp:+.8f} "
-                    f"| Expected Wager: {currentWagerAmount:.8f}. Halting.",
-                    flush=True,
-                )
-                save_state()
-                sys.exit(1)
-
-    if beat <= 0:
-        last_observed = float(walletStash)
-
     ten_peanuts_val = round((tinyPeanutSize * 10.0), 8)
-    forty_peanuts = round((tinyPeanutSize * 40.0), 8)
-    frack = float(walletStash + bob)
+    frack = float(walletStash)
+
 
     if (frack > (safetyCheckpoint + (ten_peanuts_val * wobbleFactor))):
         currentWagerAmount = tinyPeanutSize
@@ -241,9 +204,10 @@ def calculate_next_progression_step(incoming_wager):
         currentWagerAmount = round((currentWagerAmount * 2.0), 8)
         checkpointJuice = float(frack)
 
-    beat += 1
+
     currentWagerAmount = float(currentWagerAmount)
     return float(currentWagerAmount)
+
 
 def log_bet_info(bet_amount, current_balance, total_profit):
     print(f"Bet: {bet_amount:.8f} | Balance: {current_balance:.8f} | Total Profit: {total_profit:+.8f}", flush=True)
@@ -402,22 +366,25 @@ class SnowyBotWindow(QMainWindow):
                 print("[System] Waiting 10 seconds after reload for page stabilization...", flush=True)
                 QTimer.singleShot(10000, self.open_account_tab)
             else:
-                print(f"[System] Form elements not ready yet (Attempt {self.login_fail_count}/2). Retrying submission in 5 seconds...", flush=True)
+                print(
+                    f"[System] Form elements not ready yet (Attempt {self.login_fail_count}/2). "
+                    f"Retrying submission in 5 seconds...",
+                    flush=True,
+                )
                 QTimer.singleShot(5000, self.submit_login_credentials)
         else:
             self.login_fail_count = 0
             print("[System] Waiting 10 seconds for post-login stabilization...", flush=True)
             QTimer.singleShot(10000, self.init_bot_state)
 
-
     def init_bot_state(self):
         global trueOriginalBalance, startingPocketChange, tinyPeanutSize, backupPeanut, tenPeanuts
         global walletStash, previousWalletState, safetyCheckpoint
         global currentWagerAmount, previousWagerAmount, beat
         global checkpointJuice, wobbleFactor, safetyCheckpointtwo
-        global bob, last_observed, forker
+        global bob, last_observed, forker, frealie
         global last_observed_balance, last_balance_change_time, logged_in
-        global last_bet_timestamp, last_activity_timestamp, watchdog_threshold, has_placed_first_bet
+        global watchdog_threshold, has_placed_first_bet
 
         current_bal = get_balance()
 
@@ -438,8 +405,7 @@ class SnowyBotWindow(QMainWindow):
         startingPocketChange = float(current_bal)
         walletStash = float(current_bal)
 
-        
-        calculated_tiny = float(floor_sigfig(startingPocketChange))
+        calculated_tiny = float(round((startingPocketChange / 144000), 8))
 
         tinyPeanutSize = (
             float(savedState.get("tinyPeanutSize", float(calculated_tiny)))
@@ -447,10 +413,12 @@ class SnowyBotWindow(QMainWindow):
             else float(calculated_tiny)
         )
 
-
-
         backupPeanut = tinyPeanutSize
-        tenPeanuts = float(savedState.get("tenPeanuts", (round((tinyPeanutSize * 10.0), 8)))) if savedState else (round((tinyPeanutSize * 10.0), 8))
+        tenPeanuts = (
+            float(savedState.get("tenPeanuts", (round((tinyPeanutSize * 10.0), 8))))
+            if savedState
+            else (round((tinyPeanutSize * 10.0), 8))
+        )
 
         previousWalletState = float(savedState.get("previousWalletState", walletStash)) if savedState else walletStash
 
@@ -466,21 +434,16 @@ class SnowyBotWindow(QMainWindow):
         checkpointJuice = float(savedState.get("checkpointJuice", base_floor)) if savedState else base_floor
         wobbleFactor = float(savedState.get("wobbleFactor", 1.0)) if savedState else 1.0
 
-        safetyCheckpoint = (
-            float(savedState.get("safetyCheckpoint", base_floor))
-            if savedState
-            else base_floor
-        )
-        safetyCheckpointtwo = float(savedState.get("safetyCheckpointtwo", base_floor)) if savedState else base_floor
+        safetyCheckpoint = float(savedState.get("safetyCheckpoint", base_floor)) if savedState else base_floor
+        safetyCheckpointtwo = float(savedState.get("safetyCheckpointtwo", (base_floor-(tenPeanuts)))) if savedState else (base_floor-(tenPeanuts))
         bob = float(savedState.get("bob", 0.0)) if savedState else 0.0
         last_observed = float(savedState.get("last_observed", float(walletStash))) if savedState else float(walletStash)
         forker = float(savedState.get("forker", float(walletStash))) if savedState else float(walletStash)
 
         last_observed_balance = current_bal
+        frealie = float(current_bal)
         current_time = time.time()
         last_balance_change_time = current_time
-        last_bet_timestamp = current_time
-        last_activity_timestamp = current_time
         has_placed_first_bet = False
         watchdog_threshold = 15.0
         logged_in = True
@@ -492,46 +455,45 @@ class SnowyBotWindow(QMainWindow):
             flush=True,
         )
         print("[Watchdog] Dynamic 15-second activity & betting stall watchdog is active and monitoring.", flush=True)
-        self.timer.start(1000)
+        QTimer.singleShot(10000, self.runPrimaryBettingLoop)
 
     def runPrimaryBettingLoop(self):
-        global logged_in
-        if not logged_in:
-            return
+        global logged_in, walletStash, last_observed_balance, last_balance_change_time
+        global previousWagerAmount, previousWalletState, trueOriginalBalance
+        global startingPocketChange, currentWagerAmount, watchdog_threshold
+        global has_placed_first_bet, frealie
 
-        if not getattr(self, "is_loaded", False):
+        if not logged_in or not getattr(self, "is_loaded", False):
             return
-
-        global walletStash, last_observed_balance, last_balance_change_time
-        global previousWagerAmount, previousWalletState, beat
-        global trueOriginalBalance, startingPocketChange, tinyPeanutSize, backupPeanut, tenPeanuts
-        global currentWagerAmount, checkpointJuice, wobbleFactor, safetyCheckpoint, safetyCheckpointtwo
-        global watchdog_threshold, last_bet_timestamp, last_activity_timestamp, has_placed_first_bet
 
         walletStash = get_balance()
         if walletStash <= 0:
-            print("[Watchdog Warning] Session unauthenticated or balance unavailable. Triggering relogin watchdog...", flush=True)
+            print(
+                "[Watchdog Warning] Session unauthenticated or balance unavailable. Triggering relogin watchdog...",
+                flush=True,
+            )
             logged_in = False
             self.trigger_watchdog_refresh()
             return
 
         current_time = time.time()
-        balance_changed = not math.isclose(walletStash, last_observed_balance, abs_tol=1e-9)
-
-        if walletStash > 0 and balance_changed:
-            self.watchdog_fail_count = 0
+        soulp = float(walletStash - last_observed_balance)
+        souly = float(last_observed_balance - walletStash)
+        balance_changed = (
+            ((soulp >= (currentWagerAmount - 0.00000001)) and (soulp <= (currentWagerAmount + 0.00000001)))
+            or ((souly >= (currentWagerAmount - 0.00000001)) and (souly <= (currentWagerAmount + 0.00000001)))
+        )
+        if balance_changed:
             last_balance_change_time = current_time
-            last_observed_balance = walletStash
-            last_activity_timestamp = current_time
+            frealie = float(walletStash)
 
         elapsed_stagnation = current_time - last_balance_change_time
-
         if elapsed_stagnation >= watchdog_threshold:
             print("[Watchdog] Balance has stalled, triggering cookie wipe and relogin sequence...", flush=True)
             self.trigger_watchdog_refresh()
             return
 
-        if walletStash >= (startingPocketChange * 3.0):
+        if walletStash >= (startingPocketChange * 24.0):
             total_profit = walletStash - trueOriginalBalance
             print(
                 f"\n[System] TARGET REACHED ({walletStash:.8f}). Total Cumulative Profit: {total_profit:+.8f}. "
@@ -548,6 +510,8 @@ class SnowyBotWindow(QMainWindow):
 
         if balance_changed or not has_placed_first_bet:
             has_placed_first_bet = True
+            self.watchdog_fail_count = 0
+            last_observed_balance = float(walletStash)
             computedNextBet = calculate_next_progression_step(previousWagerAmount)
 
             total_profit = walletStash - trueOriginalBalance
@@ -568,12 +532,31 @@ class SnowyBotWindow(QMainWindow):
                 aLo.click();
             }})();
             """
-            self.browser.page().runJavaScript(js_place_bet)
             previousWagerAmount = computedNextBet
-            previousWalletState = walletStash
-            last_bet_timestamp = time.time()
+            previousWalletState = float(walletStash)
+            self.browser.page().runJavaScript(js_place_bet)
             watchdog_threshold = 15.0
             save_state()
+
+        QTimer.singleShot(1000, self.poll_balance_step)
+
+    def poll_balance_step(self):
+        global frealie, last_balance_change_time
+        if not logged_in or not getattr(self, "is_loaded", False):
+            return
+
+        latest_bal = get_balance()
+        if abs(latest_bal - frealie) > 1e-8:
+            frealie = float(latest_bal)
+            last_balance_change_time = time.time()
+            QTimer.singleShot(0, self.runPrimaryBettingLoop)
+            return
+
+        if (time.time() - last_balance_change_time) >= watchdog_threshold:
+            QTimer.singleShot(0, self.runPrimaryBettingLoop)
+            return
+
+        QTimer.singleShot(1000, self.poll_balance_step)
 
     def trigger_watchdog_refresh(self):
         global logged_in, has_placed_first_bet, watchdog_threshold, beat
@@ -610,7 +593,7 @@ def main():
     if sys.platform == "win32":
         os.environ["QT_OPENGL"] = "angle"
     else:
-        os.environ["QT_QPA_PLATFORM"] = "offscreen"
+        os.environ["QT_QPA_PLATFORM"] = "xcb"
         os.environ["PULSE_SERVER"] = ""
         os.environ["SDL_AUDIODRIVER"] = "dummy"
 
