@@ -430,12 +430,12 @@ class SnowyBotWindow(QMainWindow):
         )
 
         default_chk = float(walletStash)
-        base_floor = floor_to_step(default_chk, (round((tinyPeanutSize * 10.0), 8)))
+        base_floor = floor_to_step(default_chk, (tinyPeanutSize * 10.0))
         checkpointJuice = float(savedState.get("checkpointJuice", base_floor)) if savedState else base_floor
         wobbleFactor = float(savedState.get("wobbleFactor", 1.0)) if savedState else 1.0
 
         safetyCheckpoint = float(savedState.get("safetyCheckpoint", base_floor)) if savedState else base_floor
-        safetyCheckpointtwo = float(savedState.get("safetyCheckpointtwo", (base_floor-(tenPeanuts)))) if savedState else (base_floor-(tenPeanuts))
+        safetyCheckpointtwo = float(savedState.get("safetyCheckpointtwo", base_floor)) if savedState else base_floor
         bob = float(savedState.get("bob", 0.0)) if savedState else 0.0
         last_observed = float(savedState.get("last_observed", float(walletStash))) if savedState else float(walletStash)
         forker = float(savedState.get("forker", float(walletStash))) if savedState else float(walletStash)
