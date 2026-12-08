@@ -175,29 +175,28 @@ async def eval_js(script: str, timeout: float = 2.0):
 
 
 async def get_balance() -> float:
-    bal_val = float(mybaalance)
+    fallback_bal = float(mybaalance)
     js_fetch_dom = """
     (function() {
         var bElem = document.getElementById('pct_balance');
         if (!bElem) { return JSON.stringify({error: 'DOM_NOT_READY'}); }
-        var bal = bElem.value || '0';
-        return JSON.stringify({balance: bal});
+        var bal = (bElem.value !== undefined && bElem.value !== "") ? bElem.value : (bElem.textContent || '0');
+        return JSON.stringify({balance: String(bal)});
     })();
     """
     res_json = await eval_js(js_fetch_dom, timeout=2.0)
+    if not res_json:
+        return float(round(fallback_bal, 8))
     try:
-        if res_json:
-            data = json.loads(res_json)
-            if data.get("error") != "DOM_NOT_READY":
-                bal_val = float(
-                    round(
-                        float(str(data.get("balance", mybaalance)).replace(",", "").strip()),
-                        8,
-                    )
-                )
+        data = json.loads(res_json)
+        if not isinstance(data, dict) or data.get("error") == "DOM_NOT_READY":
+            return float(round(fallback_bal, 8))
+        cleaned = str(data.get("balance", fallback_bal)).replace(",", "").strip()
+        parsed = safe_float(cleaned, fallback_bal)
+        return float(round(float(parsed), 8))
     except Exception as e:
         print(f"[Debug] Get balance parse error: {e} | Raw JSON: {res_json}", flush=True)
-    return float(bal_val)
+        return float(round(fallback_bal, 8))
 
 
 async def calculate_next_progression_step(incoming_wager: float) -> float:
@@ -336,7 +335,6 @@ class SnowyBotWindow(QMainWindow):
             print("[Watchdog] Webview successfully finished loading page content.", flush=True)
             self.is_loaded = True
         else:
-            print("[Watchdog Warning] Webview page load signal received with errors.", flush=True)
             self.is_loaded = False
 
     async def start_full_login_sequence(self, wipe_data=True):
@@ -349,8 +347,8 @@ class SnowyBotWindow(QMainWindow):
         print("[System] Navigating to just-dice.com (headless)...", flush=True)
         self.browser.setUrl(QUrl("https://just-dice.com"))
 
-        print("[System] Waiting 30 seconds for page scripts and WebSocket engine to stabilize...", flush=True)
-        await asyncio.sleep(30.0)
+        print("[System] Waiting 10 seconds for page scripts and WebSocket engine to stabilize...", flush=True)
+        await asyncio.sleep(10.0)
         await self.open_account_tab()
 
     async def open_account_tab(self):
@@ -358,24 +356,36 @@ class SnowyBotWindow(QMainWindow):
         js_nav = """
         (function() {
             var closeBtn = document.querySelector('a.fancybox-item.fancybox-close');
-            if (closeBtn) { closeBtn.click(); }
+            if (closeBtn && typeof closeBtn.click === 'function') { closeBtn.click(); }
 
             if (document.getElementById('myuser')) { return 'ALREADY_VISIBLE'; }
 
-            var elements = Array.from(document.querySelectorAll('a, button, span, div'));
-            var target = elements.find(el => {
-                var txt = el.textContent.trim().toLowerCase();
-                return txt === 'account' || txt === 'login' || txt.includes('account') || txt.includes('login');
-            });
+            var link = document.querySelector('.tabs a[href="#account"]');
+            if (!link) {
+                var tabContainers = document.getElementsByClassName("tabs");
+                for (var i = 0; i < tabContainers.length; i++) {
+                    var anchors = tabContainers[i].querySelectorAll("a");
+                    for (var j = 0; j < anchors.length; j++) {
+                        var a = anchors[j];
+                        var href = (a.getAttribute("href") || "").trim().toLowerCase();
+                        var txt = (a.innerText || a.textContent || "").trim().toLowerCase();
+                        if (href === "#account" || txt === "account") {
+                            link = a;
+                            break;
+                        }
+                    }
+                    if (link) break;
+                }
+            }
 
-            if (target) {
-                target.click();
-                return 'CLICKED';
+            if (link && typeof link.click === 'function') {
+                link.click();
+                return 'CLICKED_TABS_ACCOUNT';
             }
             return 'NOT_FOUND';
         })();
         """
-        status = await eval_js(js_nav, timeout=3.0)
+        status = await eval_js(js_nav, timeout=5.0)
         print(f"[System] Account tab navigation result: {status}", flush=True)
         print("[System] Waiting 5 seconds for account tab and login input fields...", flush=True)
         await asyncio.sleep(5.0)
@@ -392,7 +402,7 @@ class SnowyBotWindow(QMainWindow):
         js_login = f"""
         (function() {{
             var closeBtn = document.querySelector('a.fancybox-item.fancybox-close');
-            if (closeBtn) {{ closeBtn.click(); }}
+            if (closeBtn && typeof closeBtn.click === 'function') {{ closeBtn.click(); }}
 
             var uEl = document.getElementById('myuser');
             var pEl = document.getElementById('mypass');
@@ -400,12 +410,26 @@ class SnowyBotWindow(QMainWindow):
             var okEl = document.getElementById('myok');
 
             if (!uEl || !pEl || !okEl) {{
-                var elements = Array.from(document.querySelectorAll('a, button, span, div'));
-                var target = elements.find(el => {{
-                    var txt = el.textContent.trim().toLowerCase();
-                    return txt === 'account' || txt === 'login' || txt.includes('account') || txt.includes('login');
-                }});
-                if (target) {{ target.click(); }}
+                var link = document.querySelector('.tabs a[href="#account"]');
+                if (!link) {{
+                    var tabContainers = document.getElementsByClassName("tabs");
+                    for (var i = 0; i < tabContainers.length; i++) {{
+                        var anchors = tabContainers[i].querySelectorAll("a");
+                        for (var j = 0; j < anchors.length; j++) {{
+                            var a = anchors[j];
+                            var href = (a.getAttribute("href") || "").trim().toLowerCase();
+                            var txt = (a.innerText || a.textContent || "").trim().toLowerCase();
+                            if (href === "#account" || txt === "account") {{
+                                link = a;
+                                break;
+                            }}
+                        }}
+                        if (link) break;
+                    }}
+                }}
+                if (link && typeof link.click === 'function') {{
+                    link.click();
+                }}
                 return 'MISSING_FIELDS';
             }}
 
@@ -437,8 +461,8 @@ class SnowyBotWindow(QMainWindow):
                 print("[System] Form elements still missing. Reloading webview...", flush=True)
                 self.login_fail_count = 0
                 self.browser.reload()
-                print("[System] Waiting 30 seconds after reload for page stabilization...", flush=True)
-                await asyncio.sleep(30.0)
+                print("[System] Waiting 10 seconds after reload for page stabilization...", flush=True)
+                await asyncio.sleep(10.0)
                 await self.open_account_tab()
             else:
                 print(
@@ -450,8 +474,8 @@ class SnowyBotWindow(QMainWindow):
                 await self.submit_login_credentials()
         else:
             self.login_fail_count = 0
-            print("[System] Waiting 30 seconds for post-login stabilization...", flush=True)
-            await asyncio.sleep(30.0)
+            print("[System] Waiting 10 seconds for post-login stabilization...", flush=True)
+            await asyncio.sleep(10.0)
             await self.init_bot_state()
 
     async def init_bot_state(self):
@@ -463,16 +487,30 @@ class SnowyBotWindow(QMainWindow):
         global last_observed_balance, last_balance_change_time, logged_in
         global watchdog_threshold, has_placed_first_bet, fluffy, fluffytwo
 
+        max_balance_retries = 6
+        balance_retries = 0
+        current_bal = 0.0
+
         while True:
             current_bal = float(await get_balance())
-            if current_bal <= 0.0 and not logged_in:
+            if current_bal > 0.0 or logged_in:
+                break
+
+            balance_retries += 1
+            if balance_retries >= max_balance_retries:
                 print(
-                    f"[System] Balance read {float(current_bal)} or session pending... re-checking balance in 5s",
+                    f"[System] Balance remained {current_bal:.8f} after {max_balance_retries} checks. "
+                    f"Stopping initial balance wait.",
                     flush=True,
                 )
-                await asyncio.sleep(5.0)
-                continue
-            break
+                return
+
+            print(
+                f"[System] Balance read {current_bal:.8f} (attempt {balance_retries}/{max_balance_retries}); "
+                f"re-checking in 5s...",
+                flush=True,
+            )
+            await asyncio.sleep(5.0)
 
         master_state = load_master_state()
         if master_state and "trueOriginalBalance" in master_state:
@@ -558,7 +596,7 @@ class SnowyBotWindow(QMainWindow):
             f"| Total Profit: {float(total_profit_init):+.8f}",
             flush=True,
         )
-        print("[Watchdog] Dynamic 15-second activity & betting stall watchdog is active and monitoring.", flush=True)
+        print("[Watchdog] Watchdog will activate after the first bet is placed.", flush=True)
         await asyncio.sleep(10.0)
         await self.run_betting_engine()
 
@@ -576,17 +614,22 @@ class SnowyBotWindow(QMainWindow):
 
                 latest_bal = float(await get_balance())
                 if latest_bal <= 0.0:
-                    print(
-                        "[Watchdog Warning] Session unauthenticated or balance unavailable. Triggering relogin watchdog...",
-                        flush=True,
-                    )
-                    logged_in = False
-                    await self.trigger_watchdog_refresh()
-                    return
+                    if has_placed_first_bet:
+                        print(
+                            "[Watchdog Warning] Session unauthenticated or balance unavailable after first bet. "
+                            "Triggering relogin watchdog...",
+                            flush=True,
+                        )
+                        logged_in = False
+                        await self.trigger_watchdog_refresh()
+                        return
+                    await asyncio.sleep(1.0)
+                    continue
 
                 if abs(latest_bal - frealie) > 1e-8:
                     frealie = float(latest_bal)
-                    last_balance_change_time = float(time.time())
+                    if has_placed_first_bet:
+                        last_balance_change_time = float(time.time())
 
                 mybaalance = float(latest_bal)
                 current_time = float(time.time())
@@ -602,11 +645,12 @@ class SnowyBotWindow(QMainWindow):
                     last_balance_change_time = float(current_time)
                     frealie = float(mybaalance)
 
-                elapsed_stagnation = float(float(current_time) - float(last_balance_change_time))
-                if elapsed_stagnation >= watchdog_threshold:
-                    print("[Watchdog] Balance has stalled, triggering cookie wipe and relogin sequence...", flush=True)
-                    await self.trigger_watchdog_refresh()
-                    return
+                if has_placed_first_bet:
+                    elapsed_stagnation = float(float(current_time) - float(last_balance_change_time))
+                    if elapsed_stagnation >= watchdog_threshold:
+                        print("[Watchdog] Balance has stalled, triggering cookie wipe and relogin sequence...", flush=True)
+                        await self.trigger_watchdog_refresh()
+                        return
 
                 if mybaalance >= (startingPocketChange * 24.0):
                     total_profit = float(float(mybaalance) - float(trueOriginalBalance))
@@ -625,6 +669,7 @@ class SnowyBotWindow(QMainWindow):
                     return
 
                 if balance_changed or not has_placed_first_bet:
+                    first_bet_now = not has_placed_first_bet
                     has_placed_first_bet = True
                     self.watchdog_fail_count = 0
                     last_observed_balance = float(mybaalance)
@@ -658,6 +703,8 @@ class SnowyBotWindow(QMainWindow):
                     previousWagerAmount = float(computedNextBet)
                     previousWalletState = float(mybaalance)
                     await eval_js(js_place_bet, timeout=2.0)
+                    if first_bet_now:
+                        last_balance_change_time = float(time.time())
                     watchdog_threshold = float(15.0)
                     save_state()
 
