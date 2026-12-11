@@ -99,6 +99,7 @@ def save_state():
         "lowertensbalance_nbalance": round(float(lowertensbalance_nbalance), 8),
         "wobbleFactor": float(wobbleFactor),
         "safetyCheckpoint": round(float(safetyCheckpoint), 8),
+        "safetyCheckpointtwo": round(float(safetyCheckpoint), 8),
         "last_seen_timestamp": float(time.time()),
     }
     try:
@@ -178,7 +179,7 @@ async def get_balance() -> float:
 
 async def calculate_next_progression_step(incoming_wager: float) -> float:
     global mybaalance, currentWagerAmount, wobbleFactor
-    global lowertensbalance_nbalance, safetyCheckpoint, fluffy, fluffytwo
+    global lowertensbalance_nbalance, safetyCheckpoint, safetyCheckpointtwo, fluffy, fluffytwo
 
     currentWagerAmount = float(incoming_wager)
     mybaalance = float(await get_balance())
@@ -190,34 +191,63 @@ async def calculate_next_progression_step(incoming_wager: float) -> float:
         f"wobble={wobbleFactor} fluffy={fluffy} fluffytwo={fluffytwo}",
         flush=True,
     )
-
-    if mybaalance > (safetyCheckpoint + (ten_peanuts_val * wobbleFactor)):
+    if (mybaalance>safetyCheckpoint):
+        safetyCheckpoint = float(mybaalance)
+        
+    if ((((currentWagerAmount*9)+basebet)>=((mybaalance+basebet)-safetyCheckpointtwo)) and (mybaalance>=safetyCheckpoint) and (mybaalance>=(safetyCheckpointtwo+(ten_peanuts_val*4))) and (mybaalance >= (((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val) + (currentWagerAmount * (fluffytwo+1))))):
         print("[Branch] RESET -> basebet", flush=True)
         currentWagerAmount = float(basebet)
-        wobbleFactor = 1.0
+        wobbleFactor = 6.0
         fluffy = 2.9
         fluffytwo = 6.9
-        floored_val = (
-            math.floor(mybaalance / ten_peanuts_val) * ten_peanuts_val
-            if ten_peanuts_val > 0.0
-            else mybaalance
-        )
-        lowertensbalance_nbalance = float(floored_val)
+        safetyCheckpointtwo = float(((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val)-ten_peanuts_val)
+        lowertensbalance_nbalance = float((math.ceil(mybaalance / ten_peanuts_val)) * ten_peanuts_val)
+        safetyCheckpoint = float(mybaalance)
+        
+    if ((((currentWagerAmount*9)+basebet)>=((mybaalance+basebet)-safetyCheckpointtwo)) and (mybaalance>=safetyCheckpoint) and (mybaalance>=(safetyCheckpointtwo+(ten_peanuts_val*4))) and (mybaalance <= (((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val) + (currentWagerAmount * (fluffytwo))))):
+        print("[Branch] RESET -> basebet", flush=True)
+        currentWagerAmount = float(basebet)
+        wobbleFactor = 6.0
+        fluffy = 2.9
+        fluffytwo = 6.9
+        safetyCheckpointtwo = float(((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val)-ten_peanuts_val)
+        lowertensbalance_nbalance = float((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val)
+        safetyCheckpoint = float(mybaalance)
+        
+    if (((currentWagerAmount*2)>=(mybaalance-safetyCheckpointtwo)) and mybaalance >= (((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val) + (currentWagerAmount * (fluffytwo+1)))):
+        print("[Branch] RESET -> basebet", flush=True)
+        currentWagerAmount = float(basebet)
+        wobbleFactor = 4.0
+        fluffy = 2.9
+        fluffytwo = 6.9
+        safetyCheckpointtwo = float(((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val)-ten_peanuts_val)
+        lowertensbalance_nbalance = float((math.ceil(mybaalance / ten_peanuts_val)) * ten_peanuts_val)
         safetyCheckpoint = float(floored_val)
-    elif mybaalance > (lowertensbalance_nbalance + (currentWagerAmount * fluffytwo)):
+        
+    if (((currentWagerAmount*2)>=(mybaalance-safetyCheckpointtwo)) and mybaalance <= (((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val) + (currentWagerAmount * (fluffytwo)))):
+        print("[Branch] RESET -> basebet", flush=True)
+        currentWagerAmount = float(basebet)
+        wobbleFactor = 4.0
+        fluffy = 2.9
+        fluffytwo = 6.9
+        safetyCheckpointtwo = float(((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val)-ten_peanuts_val)
+        lowertensbalance_nbalance = float((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val)
+        safetyCheckpoint = float(mybaalance)
+        
+    if (mybaalance > (lowertensbalance_nbalance + (currentWagerAmount * fluffytwo)) and mybaalance < (lowertensbalance_nbalance + (currentWagerAmount * (fluffytwo+1)))):
         print("[Branch] UP -> double", flush=True)
         fluffy = 4.9
         fluffytwo = 4.9
         currentWagerAmount = round(currentWagerAmount * 2.0, 8)
         lowertensbalance_nbalance = mybaalance
-    elif mybaalance < (lowertensbalance_nbalance - (currentWagerAmount * fluffy)):
+        
+    if (mybaalance < (lowertensbalance_nbalance - (currentWagerAmount * fluffy)) and mybaalance > (lowertensbalance_nbalance - (currentWagerAmount * (fluffy+1)))):
         print("[Branch] DOWN -> double", flush=True)
-        wobbleFactor = 0.0
         fluffy = 4.9
         fluffytwo = 4.9
         currentWagerAmount = round(currentWagerAmount * 2.0, 8)
         lowertensbalance_nbalance = mybaalance
-
+    
     currentWagerAmount = round(currentWagerAmount, 8)
     return float(currentWagerAmount)
 
@@ -465,7 +495,7 @@ class SnowyBotWindow(QMainWindow):
     async def init_bot_state(self):
         global trueOriginalBalance, startingPocketChange, basebet
         global mybaalance, currentWagerAmount, previousWagerAmount, last_placed_bet
-        global lowertensbalance_nbalance, wobbleFactor, safetyCheckpoint
+        global lowertensbalance_nbalance, wobbleFactor, safetyCheckpoint, safetyCheckpointtwo
         global last_observed_balance, last_balance_change_time, logged_in
         global watchdog_threshold, has_placed_first_bet, fluffy, fluffytwo, frealie
 
@@ -514,7 +544,7 @@ class SnowyBotWindow(QMainWindow):
             else current_bal
         )
 
-        calculated_tiny = round(startingPocketChange / 144000.0, 8)
+        calculated_tiny = round(startingPocketChange / 14400, 8)
         basebet = float(savedState.get("basebet", calculated_tiny)) if savedState else calculated_tiny
 
         currentWagerAmount = (
@@ -536,10 +566,11 @@ class SnowyBotWindow(QMainWindow):
         lowertensbalance_nbalance = (
             float(savedState.get("lowertensbalance_nbalance", base_floor)) if savedState else base_floor
         )
-        wobbleFactor = float(savedState.get("wobbleFactor", 1.0)) if savedState else 1.0
+        wobbleFactor = float(savedState.get("wobbleFactor", 6.0)) if savedState else 6.0
         fluffytwo = float(savedState.get("fluffytwo", 6.9)) if savedState else 6.9
         fluffy = float(savedState.get("fluffy", 2.9)) if savedState else 2.9
         safetyCheckpoint = float(savedState.get("safetyCheckpoint", base_floor)) if savedState else base_floor
+        safetyCheckpointtwo = float(savedState.get("safetyCheckpoint", float(base_floor-ten_peanuts_val))) if savedState else float(base_floor-ten_peanuts_val)
 
         last_observed_balance = current_bal
         frealie = current_bal
