@@ -200,9 +200,8 @@ async def calculate_next_progression_step(incoming_wager: float) -> float:
         wobbleFactor = 6.0
         fluffy = 2.9
         fluffytwo = 6.9
-        safetyCheckpointtwo = float(((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val)-ten_peanuts_val)
         lowertensbalance_nbalance = float((math.ceil(mybaalance / ten_peanuts_val)) * ten_peanuts_val)
-        safetyCheckpoint = float(mybaalance)
+        safetyCheckpoint = float(mybaalance+(ten_peanuts_val*4))
         
     if ((((currentWagerAmount*9)+basebet)>=((mybaalance+basebet)-safetyCheckpointtwo)) and (mybaalance>=safetyCheckpoint) and (mybaalance>=(safetyCheckpointtwo+(ten_peanuts_val*4))) and (mybaalance <= (((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val) + (currentWagerAmount * (fluffytwo))))):
         print("[Branch] RESET -> basebet", flush=True)
@@ -210,9 +209,8 @@ async def calculate_next_progression_step(incoming_wager: float) -> float:
         wobbleFactor = 6.0
         fluffy = 2.9
         fluffytwo = 6.9
-        safetyCheckpointtwo = float(((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val)-ten_peanuts_val)
         lowertensbalance_nbalance = float((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val)
-        safetyCheckpoint = float(mybaalance)
+        safetyCheckpoint = float(mybaalance+(ten_peanuts_val*4))
         
     if (((currentWagerAmount*2)>=(mybaalance-safetyCheckpointtwo)) and mybaalance >= (((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val) + (currentWagerAmount * (fluffytwo+1)))):
         print("[Branch] RESET -> basebet", flush=True)
@@ -222,7 +220,7 @@ async def calculate_next_progression_step(incoming_wager: float) -> float:
         fluffytwo = 6.9
         safetyCheckpointtwo = float(((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val)-ten_peanuts_val)
         lowertensbalance_nbalance = float((math.ceil(mybaalance / ten_peanuts_val)) * ten_peanuts_val)
-        safetyCheckpoint = float(floored_val)
+        safetyCheckpoint = float(mybaalance+(ten_peanuts_val*4))
         
     if (((currentWagerAmount*2)>=(mybaalance-safetyCheckpointtwo)) and mybaalance <= (((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val) + (currentWagerAmount * (fluffytwo)))):
         print("[Branch] RESET -> basebet", flush=True)
@@ -232,7 +230,7 @@ async def calculate_next_progression_step(incoming_wager: float) -> float:
         fluffytwo = 6.9
         safetyCheckpointtwo = float(((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val)-ten_peanuts_val)
         lowertensbalance_nbalance = float((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val)
-        safetyCheckpoint = float(mybaalance)
+        safetyCheckpoint = float(mybaalance+(ten_peanuts_val*4))
         
     if (mybaalance > (lowertensbalance_nbalance + (currentWagerAmount * fluffytwo)) and mybaalance < (lowertensbalance_nbalance + (currentWagerAmount * (fluffytwo+1)))):
         print("[Branch] UP -> double", flush=True)
