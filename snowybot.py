@@ -194,8 +194,6 @@ async def calculate_next_progression_step(incoming_wager: float) -> float:
     if (mybaalance>safetyCheckpoint):
         safetyCheckpoint = float(mybaalance)
 
-    if (safetyCheckpointtwo>=(((math.floor(startingPocketChange / ten_peanuts_val)) * ten_peanuts_val)-ten_peanuts_val)):
-        safetyCheckpointtwo=float(((math.floor(startingPocketChange / ten_peanuts_val)) * ten_peanuts_val)-ten_peanuts_val)
    
     if ((((currentWagerAmount*9)+basebet)>=((mybaalance+basebet)-safetyCheckpointtwo)) and (mybaalance>=safetyCheckpoint) and (mybaalance>=(safetyCheckpointtwo+(ten_peanuts_val*4))) and (mybaalance >= (((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val) + (currentWagerAmount * (fluffytwo+1))))):
         print("[Branch] RESET -> basebet", flush=True)
@@ -207,8 +205,6 @@ async def calculate_next_progression_step(incoming_wager: float) -> float:
         lowertensbalance_nbalance = float((math.ceil(mybaalance / ten_peanuts_val)) * ten_peanuts_val)
         safetyCheckpoint = float(mybaalance+(ten_peanuts_val*4))
    
-    if (safetyCheckpointtwo>=(((math.floor(startingPocketChange / ten_peanuts_val)) * ten_peanuts_val)-ten_peanuts_val)):
-        safetyCheckpointtwo=float(((math.floor(startingPocketChange / ten_peanuts_val)) * ten_peanuts_val)-ten_peanuts_val)
            
     if ((((currentWagerAmount*9)+basebet)>=((mybaalance+basebet)-safetyCheckpointtwo)) and (mybaalance>=safetyCheckpoint) and (mybaalance>=(safetyCheckpointtwo+(ten_peanuts_val*4))) and (mybaalance <= (((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val) + (currentWagerAmount * (fluffytwo))))):
         print("[Branch] RESET -> basebet", flush=True)
@@ -220,8 +216,6 @@ async def calculate_next_progression_step(incoming_wager: float) -> float:
         lowertensbalance_nbalance = float((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val)
         safetyCheckpoint = float(mybaalance+(ten_peanuts_val*4))
     
-    if (safetyCheckpointtwo>=(((math.floor(startingPocketChange / ten_peanuts_val)) * ten_peanuts_val)-ten_peanuts_val)):
-        safetyCheckpointtwo=float(((math.floor(startingPocketChange / ten_peanuts_val)) * ten_peanuts_val)-ten_peanuts_val)
            
     if (((currentWagerAmount*2)>=(mybaalance-safetyCheckpointtwo)) and mybaalance >= (((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val) + (currentWagerAmount * (fluffytwo+1)))):
         print("[Branch] RESET -> basebet", flush=True)
@@ -257,8 +251,6 @@ async def calculate_next_progression_step(incoming_wager: float) -> float:
         currentWagerAmount = round(currentWagerAmount * 2.0, 8)
         lowertensbalance_nbalance = mybaalance
 
-    if (safetyCheckpointtwo>=(((math.floor(startingPocketChange / ten_peanuts_val)) * ten_peanuts_val)-ten_peanuts_val)):
-        safetyCheckpointtwo=float(((math.floor(startingPocketChange / ten_peanuts_val)) * ten_peanuts_val)-ten_peanuts_val)
 
     currentWagerAmount = round(currentWagerAmount, 8)
     return float(currentWagerAmount)
@@ -797,7 +789,7 @@ def main():
     if sys.platform == "win32":
         os.environ["QT_OPENGL"] = "angle"
     else:
-        os.environ["QT_QPA_PLATFORM"] = os.environ.get("QT_QPA_PLATFORM", "xcb")
+        os.environ["QT_QPA_PLATFORM"] = os.environ.get("QT_QPA_PLATFORM", "offscreen")
         os.environ["PULSE_SERVER"] = ""
         os.environ["SDL_AUDIODRIVER"] = "dummy"
 
