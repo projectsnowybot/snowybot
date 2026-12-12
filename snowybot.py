@@ -178,7 +178,7 @@ async def get_balance() -> float:
 
 
 async def calculate_next_progression_step(incoming_wager: float) -> float:
-    global mybaalance, currentWagerAmount, wobbleFactor, startingPocketChange, basebet, 
+    global mybaalance, currentWagerAmount, wobbleFactor, startingPocketChange, basebet
     global lowertensbalance_nbalance, safetyCheckpoint
 
     currentWagerAmount = float(incoming_wager)
@@ -189,18 +189,18 @@ async def calculate_next_progression_step(incoming_wager: float) -> float:
     eights = round(float(basebet) * 7.9, 8)
     lowerteen = ((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val)
 
-    elif (mybaalance>=(safetyCheckpoint+(ten_peanuts_val*wobbleFactor))): 
+    if (mybaalance>=(safetyCheckpoint+(ten_peanuts_val*wobbleFactor))): 
         print("[Branch] RESET -> basebet", flush=True)
         currentWagerAmount = float(basebet)
         wobbleFactor = 1.0
         lowertensbalance_nbalance = float(lowerteen)
         safetyCheckpoint = float(lowerteen)
-    elif ((mybaalance > (lowerteen+sevens)) and (mybaalance < (lowerteen+eights)) and (mybaalance<lowertensbalance_nbalance)):
+    if ((mybaalance > (lowerteen+sevens)) and (mybaalance < (lowerteen+eights)) and (mybaalance<lowertensbalance_nbalance)):
         print("[Branch] UP -> double", flush=True)
         wobbleFactor = 0.0
         currentWagerAmount = round(currentWagerAmount * 2.0, 8)
         lowertensbalance_nbalance = float(mybaalance)
-    elif ((mybaalance > (lowerteen+sevens)) and (mybaalance < (lowerteen+eights)) and (mybaalance>lowertensbalance_nbalance)):
+    if ((mybaalance > (lowerteen+sevens)) and (mybaalance < (lowerteen+eights)) and (mybaalance>lowertensbalance_nbalance)):
         print("[Branch] UP -> double", flush=True)
         currentWagerAmount = round(currentWagerAmount * 2.0, 8)
         lowertensbalance_nbalance = float(mybaalance)
