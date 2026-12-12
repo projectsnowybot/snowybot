@@ -575,10 +575,7 @@ class SnowyBotWindow(QMainWindow):
                 soulp = latest_bal - last_observed_balance
                 souly = last_observed_balance - latest_bal
                 wageredcorrect = ((((soulp - previousWagerAmount)<=0.00000001) and ((soulp - previousWagerAmount)>(0-0.00000001))) or (((souly - previousWagerAmount)<=0.00000001) and ((souly - previousWagerAmount)>(0-0.00000001))))
-                if (has_placed_first_bet and not wageredcorrect):
-                    QApplication.quit()
-                    sys.exit()
-                    return    
+
                 # If balance is missing or zero or negative: pause watchdog, refresh page, and wait 10s
                 if latest_bal <= 0.0:
                     zero_balance_streak += 1
@@ -633,8 +630,8 @@ class SnowyBotWindow(QMainWindow):
 
                     total_profit = mybaalance - trueOriginalBalance
                     log_bet_info(computedNextBet, mybaalance, total_profit)
-
-                    js_place_bet = f"""
+                    last_observed_balance = float(mybaalance)
+                    js_place_betone = f"""
                     (function() {{
                         var bMin = document.getElementById('b_min');
                         var pChance = document.getElementById('pct_chance');
@@ -644,23 +641,64 @@ class SnowyBotWindow(QMainWindow):
                         if (!bMin || !pBet || !aLo) {{ return 'MISSING_CONTROLS'; }}
 
                         bMin.click();
+                        return 'PLACED';
+                    }})();
+                    """
+                    js_place_bettwo = f"""
+                    (function() {{
+                        var bMin = document.getElementById('b_min');
+                        var pChance = document.getElementById('pct_chance');
+                        var pBet = document.getElementById('pct_bet');
+                        var aLo = document.getElementById('a_lo');
+
+                        if (!bMin || !pBet || !aLo) {{ return 'MISSING_CONTROLS'; }}
+                        pBet.value = '{computedNextBet:.8f}';
+                        return 'PLACED';
+                    }})();
+                    """
+                    js_place_betfour = f"""
+                    (function() {{
+                        var bMin = document.getElementById('b_min');
+                        var pChance = document.getElementById('pct_chance');
+                        var pBet = document.getElementById('pct_bet');
+                        var aLo = document.getElementById('a_lo');
+
+                        if (!bMin || !pBet || !aLo) {{ return 'MISSING_CONTROLS'; }}
                         if (pChance) {{
                             pChance.value = '49.5';
-                            pChance.dispatchEvent(new Event('input', {{ bubbles: true }}));
-                            pChance.dispatchEvent(new Event('change', {{ bubbles: true }}));
                         }}
-                        pBet.value = '{computedNextBet:.8f}';
-                        pBet.dispatchEvent(new Event('input', {{ bubbles: true }}));
-                        pBet.dispatchEvent(new Event('change', {{ bubbles: true }}));
+                        return 'PLACED';
+                    }})();
+                    """
+                    js_place_betthree = f"""
+                    (function() {{
+                        var bMin = document.getElementById('b_min');
+                        var pChance = document.getElementById('pct_chance');
+                        var pBet = document.getElementById('pct_bet');
+                        var aLo = document.getElementById('a_lo');
+
+                        if (!bMin || !pBet || !aLo) {{ return 'MISSING_CONTROLS'; }}
                         aLo.click();
                         return 'PLACED';
                     }})();
                     """
-                    place_status = await eval_js(js_place_bet, timeout=2.0)
-                    if place_status == "PLACED":
+                    place_statusone = await eval_js(js_place_betone, timeout=2.0)
+                    if place_statusone == "PLACED":
+                        await asyncio.sleep(0.1)
+                        place_statustwo = await eval_js(js_place_bettwo, timeout=2.0)
+
+                    if place_statustwo == "PLACED":
+                        await asyncio.sleep(0.1)
+                        place_statusfour= await eval_js(js_place_betfour, timeout=2.0)
+
+                    if place_statusfour == "PLACED":
+                        await asyncio.sleep(0.1)
+                        place_statusthree= await eval_js(js_place_betthree, timeout=2.0)
+
+                    if place_statusthree == "PLACED":
                         first_bet_now = not has_placed_first_bet
                         has_placed_first_bet = True
-                        last_observed_balance = float(latest_bal)
+                        last_observed_balance = float(mybaalance)
                         last_placed_bet = float(computedNextBet)
                         previousWagerAmount = float(computedNextBet)
                         save_state()
@@ -683,7 +721,7 @@ class SnowyBotWindow(QMainWindow):
         has_placed_first_bet = False
         self.is_loaded = False
         last_balance_change_time = float(time.time())
-        last_observed_balance = mybaalance
+        last_observed_balance = float(mybaalance)
 
         print("[Watchdog] Reloading page and checking every 3s until loaded...", flush=True)
         self.browser.reload()
@@ -701,7 +739,7 @@ class SnowyBotWindow(QMainWindow):
         has_placed_first_bet = False
         watchdog_threshold = 5.0
         last_balance_change_time = float(time.time())
-        last_observed_balance = mybaalance
+        last_observed_balance = float(mybaalance)
 
         self._schedule_task(self.refresh_only_sequence())
 
