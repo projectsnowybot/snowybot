@@ -575,7 +575,7 @@ class SnowyBotWindow(QMainWindow):
                 soulp = latest_bal - last_observed_balance
                 souly = last_observed_balance - latest_bal
                 wageredcorrect = ((((soulp - previousWagerAmount)<=0.00000001) and ((soulp - previousWagerAmount)>(0-0.00000001))) or (((souly - previousWagerAmount)<=0.00000001) and ((souly - previousWagerAmount)>(0-0.00000001))))
-                if (not wageredcorrect):
+                if (has_placed_first_bet and not wageredcorrect):
                     QApplication.quit()
                     sys.exit()
                     return    
@@ -628,7 +628,7 @@ class SnowyBotWindow(QMainWindow):
                     sys.exit()
                     return
 
-                if balance_refreshed or not has_placed_first_bet:
+                if wageredcorrect or not has_placed_first_bet:
                     computedNextBet = await calculate_next_progression_step(previousWagerAmount)
 
                     total_profit = mybaalance - trueOriginalBalance
