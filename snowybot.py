@@ -16,7 +16,7 @@ os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (
     "--disable-software-rasterizer "
     "--disable-dev-shm-usage "
     "--no-sandbox "
-    "--mute-audio "
+    "--disable-audio-output "
     "--disable-speech-api"
 )
 
