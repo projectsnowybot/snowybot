@@ -1,95 +1,113 @@
 #!/usr/bin/env python3
 import asyncio
-from decimal import Decimal, ROUND_DOWN
 import json
+import math
 import os
-import random
-import string
+import signal
 import sys
+import tempfile
 import time
-import aiohttp
 import pwinput
 
-STATE_FILE = "bot_state_wolfbet.json"
-MASTER_STATE_FILE = "bot_master_state_wolfbet.json"
-API_BASE_URL = "https://wolfbet.com/api/v1"
+# Enforce software rendering, headless mode, disable GPU/hardware acceleration, and mute audio
+os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (
+    "--headless=new "
+    "--disable-gpu "
+    "--disable-software-rasterizer "
+    "--disable-dev-shm-usage "
+    "--no-sandbox "
+    "--disable-audio-output "
+    "--disable-speech-api"
+)
 
-# Financial variables initialized safely as Decimals
-trueOriginalBalance = Decimal('0.0')
-startingPocketChange = Decimal('0.0')
-tinyPeanutSize = Decimal('0.0')
-backupPeanut = Decimal('0.0')
-tenPeanuts = Decimal('0.0')
-walletStash = Decimal('0.0')
-bob = Decimal('0.0')
-previousWalletState = Decimal('0.0')
-currentWagerAmount = Decimal('0.0')
-previousWagerAmount = Decimal('0.0')
-checkpointJuice = Decimal('0.0')
-wobbleFactor = Decimal('1.0')
-safetyCheckpoint = Decimal('0.0')
-safetyCheckpointtwo = Decimal('0.0')
-last_observed = Decimal('0.0')
-beat = 0
-forker = Decimal('0.0')
+from PyQt5.QtCore import QUrl
+from PyQt5.QtWidgets import QApplication, QMainWindow
+from PyQt5.QtWebEngineWidgets import QWebEngineView, QWebEngineProfile, QWebEnginePage
+import qasync
 
-last_observed_balance = Decimal('0.0')
-last_balance_change_time = time.time()
-watchdog_threshold = 10.0
+STATE_FILE = "bot_state.json"
+MASTER_STATE_FILE = "bot_master_state.json"
 
-api_token = ""
-currency_symbol = "usdt"
-active_client_seed = ""
-auto_rotate_interval = 0
-total_bets_placed = 0
+trueOriginalBalance = 0.0
+startingPocketChange = 0.0
+basebet = 0.0
+mybaalance = 0.0
+currentWagerAmount = 0.0
+previousWagerAmount = 0.0
+last_placed_bet = 0.0
+lowertensbalance_nbalance = 0.0
+wobbleFactor = 1.0
+fluffy = 2.9
+fluffytwo = 6.9
+safetyCheckpoint = 0.0
+
+last_balance_change_time = float(time.time())
+last_observed_balance = 0.0
+has_placed_first_bet = False
+watchdog_threshold = 5.0
+frealie = 0.0
+
+username = ""
+password = ""
+code_2fa = ""
+logged_in = False
+
+_active_window = None
+
+
+def handle_exception(exc_type, exc_value, exc_traceback):
+    if issubclass(exc_type, KeyboardInterrupt):
+        sys.__excepthook__(exc_type, exc_value, exc_traceback)
+        return
+    print(f"[Fatal Uncaught Exception] {exc_type.__name__}: {exc_value}", flush=True)
+    sys.__excepthook__(exc_type, exc_value, exc_traceback)
+
 
 def load_state():
-    global walletStash, currentWagerAmount, bob, previousWagerAmount, last_observed, forker, checkpointJuice, wobbleFactor, safetyCheckpoint, safetyCheckpointtwo, tinyPeanutSize, backupPeanut, tenPeanuts, startingPocketChange, previousWalletState
     if os.path.exists(STATE_FILE):
         try:
             with open(STATE_FILE, "r") as f:
-                data = json.load(f)
-                walletStash = Decimal(str(data.get("walletStash", walletStash)))
-                forker = Decimal(str(data.get("forker", forker)))
-                bob = Decimal(str(data.get("bob", bob)))
-                startingPocketChange = Decimal(str(data.get("startingPocketChange", startingPocketChange)))
-                tinyPeanutSize = Decimal(str(data.get("tinyPeanutSize", tinyPeanutSize)))
-                backupPeanut = Decimal(str(data.get("backupPeanut", backupPeanut)))
-                tenPeanuts = Decimal(str(data.get("tenPeanuts", tenPeanuts)))
-                previousWalletState = Decimal(str(data.get("previousWalletState", previousWalletState)))
-                currentWagerAmount = Decimal(str(data.get("currentWagerAmount", currentWagerAmount)))
-                previousWagerAmount = Decimal(str(data.get("previousWagerAmount", previousWagerAmount)))
-                checkpointJuice = Decimal(str(data.get("checkpointJuice", checkpointJuice)))
-                wobbleFactor = Decimal(str(data.get("wobbleFactor", wobbleFactor)))
-                safetyCheckpoint = Decimal(str(data.get("safetyCheckpoint", safetyCheckpoint)))
-                safetyCheckpointtwo = Decimal(str(data.get("safetyCheckpointtwo", safetyCheckpointtwo)))
-                last_observed = Decimal(str(data.get("last_observed", last_observed)))
+                return json.load(f)
         except Exception as e:
-            pass
+            print(f"[Error] Failed to load state file: {e}", flush=True)
+    return None
+
+
+def safe_float(value, default=0.0) -> float:
+    default_f = float(default)
+    if value is None:
+        return default_f
+    try:
+        parsed = float(value)
+        if math.isnan(parsed) or math.isinf(parsed):
+            return default_f
+        return float(parsed)
+    except (ValueError, TypeError):
+        return default_f
+
 
 def save_state():
     bot_state = {
-        "walletStash": str(walletStash),
-        "startingPocketChange": str(startingPocketChange),
-        "last_observed": str(last_observed),
-        "bob": str(bob),
-        "tinyPeanutSize": str(tinyPeanutSize),
-        "backupPeanut": str(backupPeanut),
-        "tenPeanuts": str(tenPeanuts),
-        "previousWalletState": str(previousWalletState),
-        "currentWagerAmount": str(currentWagerAmount),
-        "previousWagerAmount": str(previousWagerAmount),
-        "checkpointJuice": str(checkpointJuice),
-        "wobbleFactor": str(wobbleFactor),
-        "safetyCheckpoint": str(safetyCheckpoint),
-        "safetyCheckpointtwo": str(safetyCheckpointtwo),
-        "last_seen_timestamp": time.time(),
+        "mybaalance": round(float(mybaalance), 8),
+        "startingPocketChange": round(float(startingPocketChange), 8),
+        "basebet": round(float(basebet), 8),
+        "currentWagerAmount": round(float(currentWagerAmount), 8),
+        "previousWagerAmount": round(float(previousWagerAmount), 8),
+        "last_placed_bet": round(float(last_placed_bet), 8),
+        "fluffytwo": float(fluffytwo),
+        "fluffy": float(fluffy),
+        "lowertensbalance_nbalance": round(float(lowertensbalance_nbalance), 8),
+        "wobbleFactor": float(wobbleFactor),
+        "safetyCheckpoint": round(float(safetyCheckpoint), 8),
+        "safetyCheckpointtwo": round(float(safetyCheckpoint), 8),
+        "last_seen_timestamp": float(time.time()),
     }
     try:
         with open(STATE_FILE, "w") as f:
             json.dump(bot_state, f)
     except Exception as e:
         print(f"[Error] Failed to save state file: {e}", flush=True)
+
 
 def load_master_state():
     if os.path.exists(MASTER_STATE_FILE):
@@ -100,390 +118,689 @@ def load_master_state():
             print(f"[Error] Failed to load master state file: {e}", flush=True)
     return None
 
+
 def save_master_state(balance):
-    master_state = {"trueOriginalBalance": str(balance)}
+    master_state = {"trueOriginalBalance": round(float(balance), 8)}
     try:
         with open(MASTER_STATE_FILE, "w") as f:
             json.dump(master_state, f)
     except Exception as e:
         print(f"[Error] Failed to save master state file: {e}", flush=True)
 
-def generate_random_seed(length=16):
-    chars = string.ascii_letters + string.digits
-    return ''.join(random.choices(chars, k=length))
 
-async def api_request_async(session, endpoint, method="GET", payload=None, max_retries=3):
-    headers = {
-        "Authorization": f"Bearer {api_token}",
-        "Content-Type": "application/json",
-        "Accept": "application/json"
-    }
-    url = f"{API_BASE_URL}/{endpoint}"
-    backoff_factor = 0.5
-
-    for attempt in range(max_retries):
-        try:
-            if method == "GET":
-                async with session.get(url, headers=headers, timeout=10) as response:
-                    text = await response.text()
-                    if response.status == 200:
-                        return json.loads(text) if text else {}
-                    else:
-                        await asyncio.sleep(backoff_factor * (2 ** attempt))
-            elif method == "POST":
-                async with session.post(url, headers=headers, json=payload, timeout=10) as response:
-                    text = await response.text()
-                    if response.status == 200:
-                        return json.loads(text) if text else {}
-                    else:
-                        print(f"\n[API Error {response.status}] Server response: {text}", flush=True)
-                        await asyncio.sleep(backoff_factor * (2 ** attempt))
-        except Exception as e:
-            print(f"\n[API Exception] {e}", flush=True)
-            await asyncio.sleep(backoff_factor * (2 ** attempt))
-
-    return None
-
-async def set_client_seed_async(session, seed_string):
-    if not seed_string:
-        return False
-    payload = {"client_seed": seed_string}
-    response = await api_request_async(session, "user/seed/refresh", method="POST", payload=payload)
-    if response is not None:
-        print(f"\n[Provably Fair] Client seed successfully updated to: {seed_string}", flush=True)
-        return True
-    else:
-        print(f"\n[Warning] Failed to update client seed.", flush=True)
-        return False
-
-async def console_seed_input_listener(session):
-    global active_client_seed
-    loop = asyncio.get_running_loop()
-    print("\n[Console] Press [Enter] anytime to manually generate and rotate a random client seed.", flush=True)
-    while True:
-        try:
-            await loop.run_in_executor(None, input, "")
-            new_seed = generate_random_seed()
-            success = await set_client_seed_async(session, new_seed)
-            if success:
-                active_client_seed = new_seed
-        except Exception as e:
-            await asyncio.sleep(1.0)
-
-async def get_user_balance_async(session):
-    data = await api_request_async(session, "user/balances", method="GET")
-    if not data:
+async def eval_js(script: str, timeout: float = 2.0):
+    if (
+        not _active_window
+        or not hasattr(_active_window, "browser")
+        or not getattr(_active_window, "is_loaded", False)
+    ):
         return None
-    
-    target = currency_symbol.lower()
-    balances_list = []
-    
-    if isinstance(data, dict):
-        if "balances" in data and isinstance(data["balances"], list):
-            balances_list = data["balances"]
-        else:
-            for k, v in data.items():
-                if isinstance(v, list):
-                    balances_list = v
-                    break
-    elif isinstance(data, list):
-        balances_list = data
 
-    for item in balances_list:
-        if isinstance(item, dict):
-            curr_name = str(item.get("currency", "")).lower()
-            if curr_name == target:
-                try:
-                    return Decimal(str(item.get("amount", "0.0")))
-                except (ValueError, TypeError):
-                    pass
-                
-    return None
-    
-async def calculate_next_progression_step(session, incoming_wager):
-    global walletStash, currentWagerAmount, bob, wobbleFactor, forker, checkpointJuice, safetyCheckpoint, tinyPeanutSize, backupPeanut, safetyCheckpointtwo, base_wager, last_observed, beat
-    
-    currentWagerAmount = incoming_wager
-    checkpointJuice = Decimal(str(checkpointJuice))
-    forker = Decimal(str(forker))
-    safetyCheckpoint = Decimal(str(safetyCheckpoint))
-    safetyCheckpointtwo = Decimal(str(safetyCheckpointtwo))
-    base_wager = currentWagerAmount
-    backupPeanut = tinyPeanutSize
-    bob = Decimal(str(bob))
-    
-    if beat > 0:
-        soulp = walletStash - last_observed
-        souly = last_observed - walletStash
-        tolerance = Decimal('1e-8')
-        if soulp > 0:
-            if (abs((soulp - currentWagerAmount)) <= tolerance) or (abs((soulp + currentWagerAmount)) <= tolerance):
-                last_observed = walletStash
-            else:
-                bob = bob + souly
-                last_observed = walletStash
-        elif souly > 0:
-            if (abs((soulp - currentWagerAmount)) <= tolerance) or (abs((soulp + currentWagerAmount)) <= tolerance):
-                last_observed = walletStash
-            else:
-                print(f"[Security] External balance change detected! Halting for security.")
-                save_state()
-                sys.exit(1)
+    loop = asyncio.get_running_loop()
+    fut = loop.create_future()
 
-    if beat <= 0:
-        last_observed = walletStash
+    def callback(res):
+        if not fut.done():
+            fut.set_result(res)
 
-    dopey = safetyCheckpoint - (tinyPeanutSize * Decimal('10'))
-    frack = walletStash + bob 
-    freak = frack - dopey
-    if freak <= 0:
-        safetyCheckpoint = walletStash + bob
-        dopey = safetyCheckpoint - (tinyPeanutSize * Decimal('10'))
-        frack = walletStash + bob 
-        freak = frack - dopey
+    _active_window.browser.page().runJavaScript(script, callback)
+    try:
+        return await asyncio.wait_for(fut, timeout=float(timeout))
+    except asyncio.TimeoutError:
+        if not fut.done():
+            fut.cancel()
+        return None
 
-    ten_peanuts_val = tinyPeanutSize * Decimal('10')
 
-    if (freak - ((currentWagerAmount * Decimal('2')) + tinyPeanutSize)) <= 0:
-        currentWagerAmount = tinyPeanutSize
-        forker = freak
-        checkpointJuice = ((freak / ten_peanuts_val).quantize(Decimal('1'), rounding=ROUND_DOWN)) * ten_peanuts_val
+async def get_balance() -> float:
+    fallback_bal = float(mybaalance)
+    js_fetch_dom = """
+    (function() {
+        var bElem = document.getElementById('pct_balance');
+        if (!bElem) { return JSON.stringify({error: 'DOM_NOT_READY'}); }
+        var bal = (bElem.value !== undefined && bElem.value !== "") ? bElem.value : (bElem.textContent || '0');
+        return JSON.stringify({balance: String(bal)});
+    })();
+    """
+    res_json = await eval_js(js_fetch_dom, timeout=2.0)
+    if not res_json:
+        return round(fallback_bal, 8)
+    try:
+        data = json.loads(res_json)
+        if not isinstance(data, dict) or data.get("error") == "DOM_NOT_READY":
+            return round(fallback_bal, 8)
+        cleaned = str(data.get("balance", fallback_bal)).replace(",", "").strip()
+        parsed = safe_float(cleaned, fallback_bal)
+        return round(float(parsed), 8)
+    except Exception as e:
+        print(f"[Debug] Get balance parse error: {e} | Raw JSON: {res_json}", flush=True)
+        return round(fallback_bal, 8)
 
-    if ((freak - ((currentWagerAmount * Decimal('4')) + tinyPeanutSize)) <= 0) and (freak >= (forker + ten_peanuts_val)):
-        currentWagerAmount = tinyPeanutSize
-        forker = freak
-        checkpointJuice = ((freak / ten_peanuts_val).quantize(Decimal('1'), rounding=ROUND_DOWN)) * ten_peanuts_val
-        
-    if (currentWagerAmount > tinyPeanutSize) and (freak < (checkpointJuice - (currentWagerAmount * Decimal('4.9')))):
-        currentWagerAmount = currentWagerAmount * Decimal('2')
-        checkpointJuice = freak
 
-    if (((currentWagerAmount <= tinyPeanutSize) and (freak > (checkpointJuice + (currentWagerAmount * Decimal('6.9'))))) or 
-        ((currentWagerAmount <= tinyPeanutSize) and (freak < (checkpointJuice - (currentWagerAmount * Decimal('2.9'))))) or 
-        ((currentWagerAmount > tinyPeanutSize) and (freak > (checkpointJuice + (currentWagerAmount * Decimal('4.9')))))):
-        currentWagerAmount = currentWagerAmount * Decimal('2')
-        checkpointJuice = freak
+async def calculate_next_progression_step(incoming_wager: float) -> float:
+    global mybaalance, currentWagerAmount, wobbleFactor, startingPocketChange, basebet
+    global lowertensbalance_nbalance, safetyCheckpoint
 
-    beat = beat + 1
-    currentWagerAmount = currentWagerAmount.quantize(Decimal('0.00000001'), rounding=ROUND_DOWN)
-    return currentWagerAmount
+    currentWagerAmount = float(incoming_wager)
+    mybaalance = float(await get_balance())
+
+    ten_peanuts_val = round(float(basebet) * 10.0, 8)
+    sevens = round(float(basebet) * 6.9, 8)
+    eights = round(float(basebet) * 7.9, 8)
+    lowerteen = ((math.floor(mybaalance / ten_peanuts_val)) * ten_peanuts_val)
+
+    if (mybaalance>=(safetyCheckpoint+(ten_peanuts_val*wobbleFactor))): 
+        print("[Branch] RESET -> basebet", flush=True)
+        currentWagerAmount = float(basebet)
+        wobbleFactor = 1.0
+        lowertensbalance_nbalance = float(lowerteen)
+        safetyCheckpoint = float(lowerteen)
+    if ((mybaalance > (lowerteen+sevens)) and (mybaalance < (lowerteen+eights)) and (mybaalance<lowertensbalance_nbalance)):
+        print("[Branch] UP -> double", flush=True)
+        wobbleFactor = 0.0
+        currentWagerAmount = round(currentWagerAmount * 2.0, 8)
+        lowertensbalance_nbalance = float(mybaalance)
+    if ((mybaalance > (lowerteen+sevens)) and (mybaalance < (lowerteen+eights)) and (mybaalance>lowertensbalance_nbalance)):
+        print("[Branch] UP -> double", flush=True)
+        currentWagerAmount = round(currentWagerAmount * 2.0, 8)
+        lowertensbalance_nbalance = float(mybaalance)
+
+    currentWagerAmount = round(currentWagerAmount, 8)
+    return float(currentWagerAmount)
+
 
 def log_bet_info(bet_amount, current_balance, total_profit):
-    print(f"Bet: {bet_amount:.8f} | Balance: {current_balance:.8f} | Total Profit: {total_profit:+.8f}", flush=True)
+    print(
+        f"Bet: {float(bet_amount):.8f} | Balance: {float(current_balance):.8f} | Total Profit: {float(total_profit):+.8f}",
+        flush=True,
+    )
 
-async def initialize_bot_state_async(session):
-    global trueOriginalBalance, startingPocketChange, tinyPeanutSize, backupPeanut, tenPeanuts
-    global walletStash, previousWalletState, currentWagerAmount, previousWagerAmount
-    global checkpointJuice, wobbleFactor, safetyCheckpoint, last_observed_balance, last_balance_change_time
 
-    current_bal = await get_user_balance_async(session)
-    if current_bal is None:
-        print(f"[System] Failed to fetch initial balance for '{currency_symbol.upper()}' from WolfBet API.", flush=True)
-        sys.exit(1)
+class SnowyBotWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        global _active_window
+        _active_window = self
 
-    if active_client_seed:
-        await set_client_seed_async(session, active_client_seed)
+        self.setWindowTitle("Snowy Bot - Headless")
+        self.resize(1024, 768)
 
-    master_state = load_master_state()
-    if master_state and "trueOriginalBalance" in master_state:
-        trueOriginalBalance = Decimal(str(master_state["trueOriginalBalance"]))
-    else:
-        trueOriginalBalance = current_bal
-        save_master_state(trueOriginalBalance)
+        self.login_fail_count = 0
+        self._active_task = None
+        self.is_loaded = False
 
-    savedState = load_state()
+        self._create_browser_once()
+        self._schedule_task(self.start_full_login_sequence(wipe_data=True))
 
-    startingPocketChange = current_bal
-    walletStash = current_bal
+    def _create_browser_once(self):
+        unique_id = f"{os.getpid()}_{int(time.time() * 1000)}"
+        profile_name = f"SnowyProfile_{unique_id}"
+        profile_dir = os.path.join(tempfile.gettempdir(), profile_name)
+        os.makedirs(profile_dir, exist_ok=True)
 
-    calculated_tiny = startingPocketChange / Decimal('1000')
+        self.profile = QWebEngineProfile(profile_name, self)
+        self.profile.setPersistentStoragePath(profile_dir)
+        self.profile.setCachePath(profile_dir)
 
-    tinyPeanutSize = Decimal(str(savedState.get("tinyPeanutSize", calculated_tiny))) if savedState else calculated_tiny
-    backupPeanut = Decimal(str(savedState.get("backupPeanut", tinyPeanutSize))) if savedState else tinyPeanutSize
-    tenPeanuts = Decimal(str(savedState.get("tenPeanuts", tinyPeanutSize * Decimal('10')))) if savedState else tinyPeanutSize * Decimal('10')
+        ua_string = (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            if sys.platform == "win32"
+            else "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        )
+        self.profile.setHttpUserAgent(ua_string)
 
-    previousWalletState = Decimal(str(savedState.get("previousWalletState", walletStash))) if savedState else walletStash
-    currentWagerAmount = Decimal(str(savedState.get("currentWagerAmount", backupPeanut))) if savedState else backupPeanut
-    previousWagerAmount = Decimal(str(savedState.get("previousWagerAmount", currentWagerAmount))) if savedState else currentWagerAmount
+        self.web_page = QWebEnginePage(self.profile, self)
+        self.browser = QWebEngineView(self)
+        self.browser.setPage(self.web_page)
+        self.web_page.loadFinished.connect(self._handle_load_finished)
+        self.setCentralWidget(self.browser)
 
-    default_chk = walletStash
-    chk_calc = ((default_chk / (tinyPeanutSize * Decimal('10'))).quantize(Decimal('1'), rounding=ROUND_DOWN)) * (tinyPeanutSize * Decimal('10'))
-    checkpointJuice = Decimal(str(savedState.get("checkpointJuice", chk_calc))) if savedState else chk_calc
-    wobbleFactor = Decimal(str(savedState.get("wobbleFactor", "1.0"))) if savedState else Decimal('1.0')
-    safetyCheckpoint = Decimal(str(savedState.get("safetyCheckpoint", chk_calc))) if savedState else chk_calc
-    
-    global safetyCheckpointtwo
-    safetyCheckpointtwo = Decimal(str(savedState.get("safetyCheckpointtwo", "999999999999999999999999999999999999.0"))) if savedState else Decimal('999999999999999999999999999999999999.0')
+    def _schedule_task(self, coro):
+        current = asyncio.current_task()
+        if (
+            self._active_task is not None
+            and not self._active_task.done()
+            and self._active_task is not current
+        ):
+            self._active_task.cancel()
+        self._active_task = asyncio.create_task(coro)
+        return self._active_task
 
-    last_observed_balance = current_bal
-    global forker
-    forker = current_bal
-    last_observed = Decimal(str(savedState.get("last_observed", current_bal))) if savedState else current_bal
-    global bob
-    bob = Decimal(str(savedState.get("bob", "0.0"))) if savedState else Decimal('0.0')
-    last_balance_change_time = time.time()
+    def wipe_browser_data(self):
+        print("[System] Wiping browser cache, cookies, and site data...", flush=True)
+        self.is_loaded = False
+        if hasattr(self, "profile") and self.profile is not None:
+            self.profile.clearHttpCache()
+            self.profile.clearAllVisitedLinks()
+            self.profile.cookieStore().deleteAllCookies()
 
-    total_profit_init = walletStash - trueOriginalBalance
-    print(f"[System] Connected to WolfBet! Balance: {walletStash:.8f} {currency_symbol.upper()} | Master Original: {trueOriginalBalance:.8f} | Total Profit: {total_profit_init:+.8f}", flush=True)
+    def _handle_load_finished(self, ok):
+        self.is_loaded = bool(ok)
+        if ok:
+            print("[Watchdog] Webview successfully finished loading page content.", flush=True)
+        else:
+            print("[Connection Warning] Page load/connection error (loadFinished=False).", flush=True)
 
-async def watchdog_loop(session):
-    global last_balance_change_time, walletStash, last_observed_balance
-    while True:
-        await asyncio.sleep(2.0)
-        if (time.time() - last_balance_change_time) > watchdog_threshold:
-            load_state()
-            bal_check = await get_user_balance_async(session)
-            if bal_check is not None:
-                if bal_check != walletStash:
-                    walletStash = bal_check
-                    last_observed_balance = walletStash
-                    last_balance_change_time = time.time()
-                    print(f"[Watchdog] Balance updated: {walletStash:.8f}", flush=True)
-                else:
-                    last_balance_change_time = time.time()
+    async def wait_until_page_loaded(
+        self,
+        interval: float = 3.0,
+        label: str = "Watchdog",
+        max_wait_before_reload: float = 3.0,
+    ):
+        """Poll every `interval` seconds until `self.is_loaded` is True, reloading when `max_wait_before_reload` is reached."""
+        elapsed = 0.0
+        while True:
+            await asyncio.sleep(float(interval))
+            elapsed += float(interval)
+            if getattr(self, "is_loaded", False):
+                print(f"[{label}] Page loaded after {elapsed:.0f}s.", flush=True)
+                return
+            if elapsed >= float(max_wait_before_reload):
+                print(
+                    f"[{label}] Page still not loaded (pageload=false after {elapsed:.0f}s). "
+                    f"Refreshing and checking again every {interval:.0f}s...",
+                    flush=True,
+                )
+                elapsed = 0.0
+                self.is_loaded = False
+                self.browser.reload()
 
-async def run_betting_loop():
-    global walletStash, last_observed_balance, previousWagerAmount, trueOriginalBalance, last_balance_change_time, total_bets_placed
-    
-    connector = aiohttp.TCPConnector(limit=1, limit_per_host=1)
-    async with aiohttp.ClientSession(connector=connector) as session:
-        await initialize_bot_state_async(session)
-        
-        asyncio.create_task(watchdog_loop(session))
-        asyncio.create_task(console_seed_input_listener(session))
-        
-        print("[System] Entering safe 100ms polling balance check loop...", flush=True)
+    async def start_full_login_sequence(self, wipe_data=True):
+        global logged_in, has_placed_first_bet
+        logged_in = False
+        has_placed_first_bet = False
 
-        computedNextBet = await calculate_next_progression_step(session, previousWagerAmount)
-        total_profit = walletStash - trueOriginalBalance
-        log_bet_info(computedNextBet, walletStash, total_profit)
+        if wipe_data:
+            self.wipe_browser_data()
+            self.browser.setUrl(QUrl("about:blank"))
+            await asyncio.sleep(1.0)
 
-        bet_payload = {
-            "currency": currency_symbol.lower(),
-            "game": "dice",  # Fixed game configuration slug
-            "amount": f"{computedNextBet:.8f}",
-            "rule": "over",
-            "multiplier": "2",
-            "bet_value": "50.49"
-        }
-        previousWagerAmount = computedNextBet
-        bet_response = await api_request_async(session, "bet/place", method="POST", payload=bet_payload)
-        total_bets_placed += 1
+        print("[System] Navigating to just-dice.com (headless)...", flush=True)
+        self.is_loaded = False
+        self.browser.setUrl(QUrl("https://just-dice.com"))
 
-        if bet_response and "bet" in bet_response:
-            user_bal_obj = bet_response.get("user_balance")
-            if isinstance(user_bal_obj, dict):
-                for k in ["amount", "balance", "value"]:
-                    if k in user_bal_obj:
-                        try:
-                            walletStash = Decimal(str(user_bal_obj[k]))
-                            break
-                        except (ValueError, TypeError):
-                            pass
-            elif isinstance(user_bal_obj, (int, float, str)):
-                walletStash = Decimal(str(user_bal_obj))
-            elif "balance" in bet_response:
-                try:
-                    walletStash = Decimal(str(bet_response["balance"]))
-                except (ValueError, TypeError):
-                    pass
-            last_observed_balance = walletStash
-            last_balance_change_time = time.time()
-            save_state()
+        print("[System] Waiting 10 seconds for initial page load, scripts, and WebSocket engine...", flush=True)
+        await asyncio.sleep(10.0)
+        await self.open_account_tab()
+
+    async def open_account_tab(self):
+        print("[System] Dismissing modals and locating Account/Login interface...", flush=True)
+        js_nav = """
+        (function() {
+            var closeBtn = document.querySelector('a.fancybox-item.fancybox-close');
+            if (closeBtn && typeof closeBtn.click === 'function') { closeBtn.click(); }
+
+            if (document.getElementById('myuser')) { return 'ALREADY_VISIBLE'; }
+
+            var link = document.querySelector('.tabs a[href="#account"]');
+            if (!link) {
+                var tabContainers = document.getElementsByClassName("tabs");
+                for (var i = 0; i < tabContainers.length; i++) {
+                    var anchors = tabContainers[i].querySelectorAll("a");
+                    for (var j = 0; j < anchors.length; j++) {
+                        var a = anchors[j];
+                        var href = (a.getAttribute("href") || "").trim().toLowerCase();
+                        var txt = (a.innerText || a.textContent || "").trim().toLowerCase();
+                        if (href === "#account" || txt === "account") {
+                            link = a;
+                            break;
+                        }
+                    }
+                    if (link) break;
+                }
+            }
+
+            if (link && typeof link.click === 'function') {
+                link.click();
+                return 'CLICKED_TABS_ACCOUNT';
+            }
+            return 'NOT_FOUND';
+        })();
+        """
+        status = await eval_js(js_nav, timeout=5.0)
+        print(f"[System] Account tab navigation result: {status}", flush=True)
+        print("[System] Waiting 5 seconds for account tab and login input fields...", flush=True)
+        await asyncio.sleep(5.0)
+        await self.submit_login_credentials()
+
+    async def submit_login_credentials(self):
+        print("[System] Submitting authentication payload to DOM...", flush=True)
+
+        u_js = json.dumps(username)
+        p_js = json.dumps(password)
+        tfa_js = json.dumps(code_2fa.strip() if code_2fa else "")
+
+        js_login = f"""
+        (function() {{
+            var closeBtn = document.querySelector('a.fancybox-item.fancybox-close');
+            if (closeBtn && typeof closeBtn.click === 'function') {{ closeBtn.click(); }}
+
+            var uEl = document.getElementById('myuser');
+            var pEl = document.getElementById('mypass');
+            var cEl = document.getElementById('mycode');
+            var okEl = document.getElementById('myok');
+
+            if (!uEl || !pEl || !okEl) {{
+                var link = document.querySelector('.tabs a[href="#account"]');
+                if (!link) {{
+                    var tabContainers = document.getElementsByClassName("tabs");
+                    for (var i = 0; i < tabContainers.length; i++) {{
+                        var anchors = tabContainers[i].querySelectorAll("a");
+                        for (var j = 0; j < anchors.length; j++) {{
+                            var a = anchors[j];
+                            var href = (a.getAttribute("href") || "").trim().toLowerCase();
+                            var txt = (a.innerText || a.textContent || "").trim().toLowerCase();
+                            if (href === "#account" || txt === "account") {{
+                                link = a;
+                                break;
+                            }}
+                        }}
+                        if (link) break;
+                    }}
+                }}
+                if (link && typeof link.click === 'function') {{
+                    link.click();
+                }}
+                return 'MISSING_FIELDS';
+            }}
+
+            uEl.value = {u_js};
+            uEl.dispatchEvent(new Event('input', {{ bubbles: true }}));
+            uEl.dispatchEvent(new Event('change', {{ bubbles: true }}));
+
+            pEl.value = {p_js};
+            pEl.dispatchEvent(new Event('input', {{ bubbles: true }}));
+            pEl.dispatchEvent(new Event('change', {{ bubbles: true }}));
+
+            var tfa = {tfa_js};
+            if (cEl && tfa !== "") {{
+                cEl.value = tfa;
+                cEl.dispatchEvent(new Event('input', {{ bubbles: true }}));
+                cEl.dispatchEvent(new Event('change', {{ bubbles: true }}));
+            }}
+
+            okEl.click();
+            return 'SUBMITTED';
+        }})();
+        """
+        status = await eval_js(js_login, timeout=3.0)
+        print(f"[System] Credentials action: {status}", flush=True)
+
+        if status == "MISSING_FIELDS":
+            self.login_fail_count += 1
+            if self.login_fail_count >= 2:
+                print("[System] Form elements still missing. Reloading webview and waiting 10 seconds...", flush=True)
+                self.login_fail_count = 0
+                self.is_loaded = False
+                self.browser.reload()
+                await asyncio.sleep(10.0)
+                await self.open_account_tab()
+            else:
+                print(
+                    f"[System] Form elements not ready yet (Attempt {self.login_fail_count}/2). "
+                    f"Retrying submission in 5 seconds...",
+                    flush=True,
+                )
+                await asyncio.sleep(5.0)
+                await self.submit_login_credentials()
+        else:
+            self.login_fail_count = 0
+            print("[System] Waiting 10 seconds for post-login stabilization...", flush=True)
+            await asyncio.sleep(10.0)
+            await self.init_bot_state()
+
+    async def init_bot_state(self):
+        global trueOriginalBalance, startingPocketChange, basebet
+        global mybaalance, currentWagerAmount, previousWagerAmount, last_placed_bet
+        global lowertensbalance_nbalance, wobbleFactor, safetyCheckpoint, safetyCheckpointtwo
+        global last_observed_balance, last_balance_change_time, logged_in
+        global watchdog_threshold, has_placed_first_bet, fluffy, fluffytwo, frealie, basebet
+
+        max_balance_retries = 6
+        balance_retries = 0
+        current_bal = 0.0
 
         while True:
-            if walletStash >= Decimal('144.0'):
-                total_profit = walletStash - trueOriginalBalance
-                print(f"\n[System] TARGET REACHED ({walletStash:.8f}). Total Cumulative Profit: {total_profit:+.8f}. Halting.", flush=True)
-                for f_path in [STATE_FILE, MASTER_STATE_FILE]:
-                    if os.path.exists(f_path):
-                        try:
-                            os.remove(f_path)
-                        except Exception:
-                            pass
-                sys.exit(0)
+            current_bal = float(await get_balance())
+            if current_bal > 0.0 or logged_in:
+                break
 
-            current_balance = last_observed_balance
-            bal_check = await get_user_balance_async(session)
-            
-            if bal_check is not None and bal_check != current_balance:
-                walletStash = bal_check
-                last_observed_balance = walletStash
-                last_balance_change_time = time.time()
+            balance_retries += 1
+            if balance_retries >= max_balance_retries:
+                print(
+                    f"[Connection Notice] Balance still {current_bal:.8f} after {max_balance_retries} checks. "
+                    f"Reloading page and waiting 10s...",
+                    flush=True,
+                )
+                self.is_loaded = False
+                self.browser.reload()
+                await asyncio.sleep(10.0)
+                balance_retries = 0
+                continue
 
-                if auto_rotate_interval > 0 and total_bets_placed > 0 and total_bets_placed % auto_rotate_interval == 0:
-                    rand_seed = generate_random_seed()
-                    print(f"\n[Auto-Rotate] Reached {total_bets_placed} bets. Generating new random seed...", flush=True)
-                    await set_client_seed_async(session, rand_seed)
+            print(
+                f"[System] Balance read {current_bal:.8f} (attempt {balance_retries}/{max_balance_retries}); "
+                f"re-checking in 5s...",
+                flush=True,
+            )
+            await asyncio.sleep(5.0)
 
-                computedNextBet = await calculate_next_progression_step(session, previousWagerAmount)
-                total_profit = walletStash - trueOriginalBalance
-                log_bet_info(computedNextBet, walletStash, total_profit)
+        master_state = load_master_state()
+        if master_state and "trueOriginalBalance" in master_state:
+            trueOriginalBalance = float(master_state["trueOriginalBalance"])
+        else:
+            trueOriginalBalance = current_bal
+            save_master_state(trueOriginalBalance)
 
-                bet_payload = {
-                    "currency": currency_symbol.lower(),
-                    "game": "dice",  # Fixed game configuration slug
-                    "amount": f"{computedNextBet:.8f}",
-                    "rule": "over",
-                    "multiplier": "2",
-                    "bet_value": "50.49"
-                }
+        savedState = load_state()
 
-                previousWagerAmount = computedNextBet
-                bet_response = await api_request_async(session, "bet/place", method="POST", payload=bet_payload)
-                total_bets_placed += 1
-                
-                if bet_response and "bet" in bet_response:
-                    user_bal_obj = bet_response.get("user_balance")
-                    if isinstance(user_bal_obj, dict):
-                        for k in ["amount", "balance", "value"]:
-                            if k in user_bal_obj:
-                                try:
-                                    walletStash = Decimal(str(user_bal_obj[k]))
-                                    break
-                                except (ValueError, TypeError):
-                                    pass
-                    elif isinstance(user_bal_obj, (int, float, str)):
-                        walletStash = Decimal(str(user_bal_obj))
-                    elif "balance" in bet_response:
-                        try:
-                            walletStash = Decimal(str(bet_response["balance"]))
-                        except (ValueError, TypeError):
-                            pass
-                    last_observed_balance = walletStash
-                    save_state()
-            else:
-                await asyncio.sleep(0.1)
+        mybaalance = current_bal
+        startingPocketChange = (
+            float(savedState["startingPocketChange"])
+            if (savedState and "startingPocketChange" in savedState and savedState["startingPocketChange"] > 0.0)
+            else current_bal
+        )
+
+        calculated_tiny = round(startingPocketChange / 144000, 8)
+        basebet = float(savedState.get("basebet", calculated_tiny)) if savedState else calculated_tiny
+
+        currentWagerAmount = (
+            float(savedState.get("currentWagerAmount", basebet)) if savedState else basebet
+        )
+        previousWagerAmount = (
+            float(savedState.get("previousWagerAmount", currentWagerAmount)) if savedState else currentWagerAmount
+        )
+        last_placed_bet = (
+            float(savedState.get("last_placed_bet", previousWagerAmount)) if savedState else previousWagerAmount
+        )
+
+        ten_peanuts_val = round(basebet * 10.0, 8)
+        base_floor = (
+            math.floor(mybaalance / ten_peanuts_val) * ten_peanuts_val
+            if ten_peanuts_val > 0.0
+            else mybaalance
+        )
+        lowertensbalance_nbalance = (
+            float(savedState.get("lowertensbalance_nbalance", base_floor)) if savedState else base_floor
+        )
+        wobbleFactor = float(savedState.get("wobbleFactor", 1.0)) if savedState else 1.0
+        fluffytwo = float(savedState.get("fluffytwo", 6.9)) if savedState else 6.9
+        fluffy = float(savedState.get("fluffy", 2.9)) if savedState else 2.9
+        safetyCheckpoint = float(savedState.get("safetyCheckpoint", base_floor)) if savedState else base_floor
+        safetyCheckpointtwo = float(savedState.get("safetyCheckpoint", float(base_floor-ten_peanuts_val))) if savedState else float(base_floor-ten_peanuts_val)
+
+        last_observed_balance = current_bal
+        frealie = current_bal
+        last_balance_change_time = float(time.time())
+        has_placed_first_bet = False
+        watchdog_threshold = 5.0
+        logged_in = True
+
+        total_profit_init = mybaalance - trueOriginalBalance
+        print(
+            f"[System] Login verified! Balance: {mybaalance:.8f} | Master Original: {trueOriginalBalance:.8f} "
+            f"| Total Profit: {total_profit_init:+.8f}",
+            flush=True,
+        )
+        print("[Watchdog] Watchdog (5.0s) stays inactive until the first bet is placed.", flush=True)
+        await asyncio.sleep(10.0)
+        await self.run_betting_engine()
+
+    async def reload_and_wait_10s(self, reason: str = "Balance unavailable"):
+        global last_balance_change_time, last_observed_balance
+        print(f"[System] {reason}. Refreshing page and waiting 10 seconds...", flush=True)
+        self.is_loaded = False
+        last_balance_change_time = float(time.time())
+        last_observed_balance = mybaalance
+        self.browser.reload()
+        await asyncio.sleep(10.0)
+
+    async def run_betting_engine(self):
+        global logged_in, mybaalance, last_observed_balance, last_balance_change_time
+        global previousWagerAmount, last_placed_bet
+        global trueOriginalBalance, startingPocketChange, currentWagerAmount
+        global watchdog_threshold, has_placed_first_bet, frealie
+
+        zero_balance_streak = 0
+
+        while logged_in:
+            try:
+                if not getattr(self, "is_loaded", False):
+                    last_balance_change_time = float(time.time())
+                    await asyncio.sleep(1.0)
+                    continue
+
+                latest_bal = float(await get_balance())
+                current_time = float(time.time())
+                soulp = latest_bal - last_observed_balance
+                souly = last_observed_balance - latest_bal
+                wageredcorrect = ((((soulp - previousWagerAmount)<=0.00000001) and ((soulp - previousWagerAmount)>(0-0.00000001))) or (((souly - previousWagerAmount)<=0.00000001) and ((souly - previousWagerAmount)>(0-0.00000001))))
+
+                # If balance is missing or zero or negative: pause watchdog, refresh page, and wait 10s
+                if latest_bal <= 0.0:
+                    zero_balance_streak += 1
+                    last_balance_change_time = current_time
+                    if zero_balance_streak >= 3:
+                        zero_balance_streak = 0
+                        await self.reload_and_wait_10s(
+                            f"Balance still {latest_bal:.8f} (missing or zero)"
+                        )
+                        continue
+                    await asyncio.sleep(1.0)
+                    continue
+
+                zero_balance_streak = 0
+                mybaalance = latest_bal
+
+                if wageredcorrect:
+                    last_balance_change_time = current_time
+                    frealie = mybaalance
+
+                # Watchdog runs ONLY after first bet has been placed and balance is positive
+                if has_placed_first_bet and mybaalance > 0.0:
+                    elapsed_stagnation = current_time - last_balance_change_time
+                    if elapsed_stagnation >= watchdog_threshold:
+                        print(
+                            f"[Watchdog] No balance refresh for {elapsed_stagnation:.1f}s "
+                            f"(balance={mybaalance:.8f} above zero). Refreshing every 3s until loaded...",
+                            flush=True,
+                        )
+                        await self.trigger_watchdog_refresh()
+                        return
+
+                if mybaalance >= (startingPocketChange * 24.0):
+                    total_profit = mybaalance - trueOriginalBalance
+                    print(
+                        f"\n[System] TARGET REACHED ({mybaalance:.8f}). Total Cumulative Profit: {total_profit:+.8f}. "
+                        f"Halting execution.",
+                        flush=True,
+                    )
+                    for f_path in [STATE_FILE, MASTER_STATE_FILE]:
+                        if os.path.exists(f_path):
+                            try:
+                                os.remove(f_path)
+                            except Exception:
+                                pass
+                    QApplication.quit()
+                    sys.exit()
+                    return
+
+                if wageredcorrect or not has_placed_first_bet:
+                    computedNextBet = await calculate_next_progression_step(previousWagerAmount)
+
+                    total_profit = mybaalance - trueOriginalBalance
+                    log_bet_info(computedNextBet, mybaalance, total_profit)
+                    last_observed_balance = float(mybaalance)
+                    js_place_betone = f"""
+                    (function() {{
+                        var bMin = document.getElementById('b_min');
+                        var pChance = document.getElementById('pct_chance');
+                        var pBet = document.getElementById('pct_bet');
+                        var aLo = document.getElementById('a_lo');
+
+                        if (!bMin || !pBet || !aLo) {{ return 'MISSING_CONTROLS'; }}
+
+                        bMin.click();
+                        return 'PLACED';
+                    }})();
+                    """
+                    js_place_bettwo = f"""
+                    (function() {{
+                        var bMin = document.getElementById('b_min');
+                        var pChance = document.getElementById('pct_chance');
+                        var pBet = document.getElementById('pct_bet');
+                        var aLo = document.getElementById('a_lo');
+
+                        if (!bMin || !pBet || !aLo) {{ return 'MISSING_CONTROLS'; }}
+                        pBet.value = '{computedNextBet:.8f}';
+                        return 'PLACED';
+                    }})();
+                    """
+                    js_place_betfour = f"""
+                    (function() {{
+                        var bMin = document.getElementById('b_min');
+                        var pChance = document.getElementById('pct_chance');
+                        var pBet = document.getElementById('pct_bet');
+                        var aLo = document.getElementById('a_lo');
+
+                        if (!bMin || !pBet || !aLo) {{ return 'MISSING_CONTROLS'; }}
+                        if (pChance) {{
+                            pChance.value = '49.5';
+                        }}
+                        return 'PLACED';
+                    }})();
+                    """
+                    js_place_betthree = f"""
+                    (function() {{
+                        var bMin = document.getElementById('b_min');
+                        var pChance = document.getElementById('pct_chance');
+                        var pBet = document.getElementById('pct_bet');
+                        var aLo = document.getElementById('a_lo');
+
+                        if (!bMin || !pBet || !aLo) {{ return 'MISSING_CONTROLS'; }}
+                        aLo.click();
+                        return 'PLACED';
+                    }})();
+                    """
+                    place_statusone = await eval_js(js_place_betone, timeout=2.0)
+                    if place_statusone == "PLACED":
+                        await asyncio.sleep(0.1)
+                        place_statustwo = await eval_js(js_place_bettwo, timeout=2.0)
+
+                    if place_statustwo == "PLACED":
+                        await asyncio.sleep(0.1)
+                        place_statusfour= await eval_js(js_place_betfour, timeout=2.0)
+
+                    if place_statusfour == "PLACED":
+                        await asyncio.sleep(0.1)
+                        place_statusthree= await eval_js(js_place_betthree, timeout=2.0)
+
+                    if place_statusthree == "PLACED":
+                        first_bet_now = not has_placed_first_bet
+                        has_placed_first_bet = True
+                        last_observed_balance = float(mybaalance)
+                        last_placed_bet = float(computedNextBet)
+                        previousWagerAmount = float(computedNextBet)
+                        save_state()
+                        if first_bet_now:
+                            last_balance_change_time = float(time.time())
+                        watchdog_threshold = 5.0
+                    else:
+                        print(f"[Warning] Bet controls not ready ({place_status}); will retry.", flush=True)
+
+                await asyncio.sleep(1.0)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                print(f"[Error] Primary betting engine error: {e}", flush=True)
+                await asyncio.sleep(1.0)
+
+    async def refresh_only_sequence(self):
+        global logged_in, has_placed_first_bet, last_balance_change_time, last_observed_balance
+
+        has_placed_first_bet = False
+        self.is_loaded = False
+        last_balance_change_time = float(time.time())
+        last_observed_balance = float(mybaalance)
+
+        print("[Watchdog] Reloading page and checking every 3s until loaded...", flush=True)
+        self.browser.reload()
+
+        await self.wait_until_page_loaded(interval=3.0, label="Watchdog", max_wait_before_reload=3.0)
+        logged_in = True
+        await self.run_betting_engine()
+
+    async def trigger_watchdog_refresh(self):
+        global logged_in, has_placed_first_bet, watchdog_threshold
+        global last_balance_change_time, last_observed_balance
+
+        logged_in = False
+        self.is_loaded = False
+        has_placed_first_bet = False
+        watchdog_threshold = 5.0
+        last_balance_change_time = float(time.time())
+        last_observed_balance = float(mybaalance)
+
+        self._schedule_task(self.refresh_only_sequence())
+
+
+def _request_exit(signum=None, frame=None):
+    global logged_in
+    logged_in = False
+    print("\n[System] Interrupted by user (Ctrl+C). Exiting...", flush=True)
+    app = QApplication.instance()
+    if app is not None:
+        app.quit()
+        sys.exit()
+
+
+async def _run_app(app: QApplication):
+    SnowyBotWindow()
+    quit_future = asyncio.get_running_loop().create_future()
+
+    def on_quit():
+        if not quit_future.done():
+            quit_future.set_result(None)
+
+    app.aboutToQuit.connect(on_quit)
+    try:
+        await quit_future
+    finally:
+        if _active_window is not None and _active_window._active_task is not None:
+            if not _active_window._active_task.done():
+                _active_window._active_task.cancel()
+
 
 def main():
-    global api_token, currency_symbol, active_client_seed, auto_rotate_interval
-
-    print("=== SnowyBot WolfBet API Edition (Game Config Fixed) ===")
-    api_token = pwinput.pwinput(prompt="WolfBet API Token / Bearer: ", mask="*")
-    
-    currency_input = input("Currency symbol [default: usdt]: ").strip().lower()
-    if currency_input:
-        currency_symbol = currency_input
+    global username, password, code_2fa
+    sys.excepthook = handle_exception
+    signal.signal(signal.SIGINT, _request_exit)
 
     try:
-        interval_input = input("Automatically rotate random seed every X bets (enter 0 to disable): ").strip()
-        if interval_input:
-            auto_rotate_interval = int(interval_input)
-    except ValueError:
-        auto_rotate_interval = 0
-
-    seed_input = input("Initial Client Seed (leave blank to generate a random one): ").strip()
-    if seed_input:
-        active_client_seed = seed_input
-    else:
-        active_client_seed = generate_random_seed()
-        print(f"[Provably Fair] Generated initial random client seed: {active_client_seed}", flush=True)
-
-    try:
-        asyncio.run(run_betting_loop())
+        username = input("User: ")
+        password = pwinput.pwinput(prompt="Pass: ", mask="*")
+        code_2fa = pwinput.pwinput(prompt="2FA (optional, press Enter to skip): ", mask="*")
     except KeyboardInterrupt:
-        print("\n[System] Bot stopped by user. Saving final state...", flush=True)
-        save_state()
+        _request_exit()
+        return
+
+    if sys.platform == "win32":
+        os.environ["QT_OPENGL"] = "angle"
+    else:
+        os.environ["QT_QPA_PLATFORM"] = os.environ.get("QT_QPA_PLATFORM", "offscreen")
+        os.environ["PULSE_SERVER"] = ""
+        os.environ["SDL_AUDIODRIVER"] = "dummy"
+
+    app = QApplication(sys.argv)
+    loop = qasync.QEventLoop(app)
+    asyncio.set_event_loop(loop)
+
+    try:
+        with loop:
+            loop.run_until_complete(_run_app(app))
+    except KeyboardInterrupt:
+        _request_exit()
+
 
 if __name__ == "__main__":
     main()
