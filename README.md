@@ -8,6 +8,8 @@ or
 
 https://wolfbet.com
 
+# get the bot at https://bit.ly/jdsnowybot
+
 snowybot is a headless browser-based cryptocurrency gambling and compounding automation built with Python and PyQt5.
 
 snowybot operates on the just-dice.com platform using an isolated session storage profile.
