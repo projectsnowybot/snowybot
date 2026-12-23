@@ -10,6 +10,8 @@ import signal
 import sys
 import tempfile
 import time
+import cffi
+import cryptography
 from cryptography.fernet import Fernet, InvalidToken
 import pwinput
 

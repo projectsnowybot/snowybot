@@ -3,7 +3,7 @@ from PyInstaller.utils.hooks import collect_all
 
 datas = [('bot_state.seed.json', '.'), ('bot_master_state.seed.json', '.')]
 binaries = []
-hiddenimports = ['qasync', 'pwinput', 'cryptography.fernet']
+hiddenimports = ['qasync', 'pwinput', 'cryptography', 'cffi', 'cryptography.fernet']
 tmp_ret = collect_all('PyQtWebEngine')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 
